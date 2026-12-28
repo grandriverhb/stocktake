@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>CCM Stock Take</title>
+<meta name="apple-mobile-web-app-title" content="Stock Take">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F4F5F7;color:#14181D;font-size:17px}
+  header{background:#fff;color:#14181D;padding:6px 12px;height:52px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5;border-bottom:1px solid #DDE1E6}
+  header .brand{display:flex;align-items:center;gap:10px} header .brand img{height:38px;width:auto} header b{font-size:18px} header .who{font-size:14px;color:#3B4450}
+  .tabs{display:flex;background:#1B2026;padding:6px;gap:6px;position:sticky;top:52px;z-index:5}
+  .tabs button{flex:1;min-height:38px;border:0;border-radius:10px;background:#2E353D;color:#E5E7EB;font-size:16px;font-weight:600}
+  .tabs button.on{background:#F2A33A;color:#1B2026}
+  main{padding:8px 12px 96px;max-width:640px;margin:0 auto}
+  h2{font-size:12px;margin:10px 0 5px;color:#3B4450;text-transform:uppercase;letter-spacing:.05em}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}.chips.one{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.chips.one::-webkit-scrollbar{display:none}.chips.one .chip{flex:0 0 auto}
+  .chip{min-height:38px;padding:0 11px;border-radius:19px;border:2px solid #C5CBD3;background:#fff;font-size:15px;font-weight:600;color:#14181D}
+  .chip.on{border-color:#C26A00;background:#FFF1DE;color:#7A4300}
+  label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
+  input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
+  textarea{min-height:70px}
+  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}
+  .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  .big:disabled{opacity:.6}
+  .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
+  .msg{padding:8px 12px;border-radius:10px;margin-top:8px;font-size:15px}
+  .err{background:#FDE8E8;color:#8A1C1C}
+  .done{background:#E4F5EA;color:#14532D;text-align:center}
+  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:34px;font-weight:800;letter-spacing:1px;margin:2px 0}
+  .card{background:#fff;border:1px solid #DDE1E6;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .card .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+  .card .sub{font-size:15px;color:#3B4450;margin-top:4px}
+  .card .acts{display:flex;gap:8px;margin-top:10px}
+  .tot{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .tot div{background:#fff;border:1px solid #DDE1E6;border-radius:10px;padding:8px 12px;font-size:14px}
+  .tot b{display:block;font-size:20px}
+  .hint{font-size:12px;color:#4B5563;margin-top:3px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ---- CCM Stock Take, GitHub Pages version ----
+// The screen loads from GitHub. Only data goes to Google (same pattern as the receipts app).
+var APP_URL = 'https://script.google.com/macros/s/AKfycbyK9hYebbKfZ1V7HtRUn7Ej7sTpJT13pZ-tQ3StbaSFkmMYdf-7eDzhGTomaQ3_y-hfuA/exec';
+var TOKEN = new URLSearchParams(location.search).get('t') || '';
+try { if (TOKEN) localStorage.setItem('ccm_st_t', TOKEN); else TOKEN = localStorage.getItem('ccm_st_t') || ''; } catch (e) {}
+function apiCall(fn, args) {
+  return fetch(APP_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
+    .then(function (r) { if (!r.ok) throw new Error('No connection. Try again.'); return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'Something went wrong.'); return j.result; });
+}
+// Same calls as inside Google: google.script.run.withSuccessHandler(..).withFailureHandler(..).fn(args)
+window.google = { script: { get run() {
+  var ok = function () {}, bad = function () {}, o = {
+    withSuccessHandler: function (f) { ok = f; return o; },
+    withFailureHandler: function (f) { bad = f; return o; }
+  };
+  ['saveEntry', 'updateEntry', 'deleteEntry', 'refresh'].forEach(function (n) {
+    o[n] = function () { apiCall(n, Array.prototype.slice.call(arguments)).then(ok, function (e) { bad({ message: e.message }); }); };
+  });
+  return o;
+} } };
+var DATA = { ok: false, loading: true };
+var S = { tab: 'count', cat: 'steel', form: {}, editing: null, busy: false, err: '', last: null };
+var SHAPES = ['Sheet', 'Plate', 'Coil', 'Tube', 'Pipe', 'Bar', 'Angle', 'Channel', 'Remnant / drop', 'Other'];
+var GRADES = ['304 SS', '439 SS', '441 SS', '409 SS', 'A36', 'Grade 50', 'Other'];
+var DENSITY = { '304 SS': 0.289, '439 SS': 0.278, '441 SS': 0.279, '409 SS': 0.280, 'A36': 0.2836, 'Grade 50': 0.2836 };
+var FLAT = ['Sheet', 'Plate', 'Remnant / drop'];
+// Sheet gauges in inches: stainless gauge and carbon (manufacturers' standard) gauge are different.
+var GAUGE_SS = { 7: 0.1875, 10: 0.1406, 11: 0.1250, 12: 0.1094, 14: 0.0781, 16: 0.0625, 18: 0.0500, 20: 0.0375 };
+var GAUGE_CS = { 7: 0.1793, 10: 0.1345, 11: 0.1196, 12: 0.1046, 14: 0.0747, 16: 0.0598, 18: 0.0478, 20: 0.0359 };
+function isSS(g) { return /SS$/.test(g || ''); }
+function gaugeTable(g) { return isSS(g) ? GAUGE_SS : GAUGE_CS; }
+function parseThk(t, grade) {
+  t = String(t || '').trim().toLowerCase();
+  if (!t) return NaN;
+  var m = t.match(/^(\d+)\s*(ga|gauge|g)$/);
+  if (m) return gaugeTable(grade)[parseInt(m[1], 10)] || NaN;
+  m = t.match(/^(\d+)\s+(\d+)\/(\d+)/); if (m) return parseInt(m[1], 10) + parseInt(m[2], 10) / parseInt(m[3], 10);
+  m = t.match(/^(\d+)\/(\d+)/); if (m) return parseInt(m[1], 10) / parseInt(m[2], 10);
+  var n = parseFloat(t.replace(/[^0-9.]/g, ''));
+  return isFinite(n) ? n : NaN;
+}
+function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : NaN; }
+function calcWeight() {
+  var f = S.form, d = DENSITY[f.grade], t = parseThk(f.gauge, f.grade), w = num(f.w), l = num(f.l), q = num(f.qty);
+  if (!d || !(t > 0) || !(w > 0) || !(l > 0) || !(q > 0)) return null;
+  return { lb: Math.round(t * w * l * q * d * 10) / 10, thk: t };
+}
+var QUICK = { hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
+var UNITS = { steel: ['sheets', 'pcs', 'ft', 'lb'], hardware: ['ea', 'box', 'bag', 'lb', 'ft'], resale: ['ea', 'box', 'roll', 'ft', 'sq ft'],
+  wip: ['ea', 'sets'], finished: ['ea', 'sets'] };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function catName(code) { var c = DATA.categories.filter(function (x) { return x.code === code; })[0]; return c ? c.name : ''; }
+function catCode(name) { var c = DATA.categories.filter(function (x) { return x.name === name; })[0]; return c ? c.code : ''; }
+function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
+
+function render() {
+  var app = document.getElementById('app');
+  if (DATA.loading) { app.innerHTML = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><b>Stock Take</b></span></header><main><div class="msg">Loading…</div></main>'; return; }
+  if (!DATA.ok) { var noCode = !TOKEN; app.innerHTML = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><b>Stock Take</b></span></header><main><div class="msg err">' + (noCode ? 'Your personal code is missing. Open the link Hank sent you (it ends in ?t=...), then add that page to your home screen.' : 'This link is not valid. Open the link Hank sent you, or ask him for a new one.') + '</div></main>'; return; }
+  var h = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><b>Stock Take</b></span><span class="who">' + esc(DATA.user.name) + '</span></header>' +
+    '<div class="tabs"><button data-tab="count" class="' + (S.tab === 'count' ? 'on' : '') + '">' + (S.editing ? 'Edit line' : 'Count') + '</button>' +
+    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '">' + (DATA.user.admin ? 'All lines' : 'My lines') + ' (' + DATA.entries.length + ')</button></div><main>';
+  h += S.tab === 'count' ? countView() : listView();
+  app.innerHTML = h + '</main>';
+  wire();
+}
+
+function countView() {
+  var f = S.form, h = '';
+  if (S.last) {
+    h += '<div class="msg done">' + (S.last.stock ? 'Saved. Write this on the stack:<div class="stock">' + esc(S.last.stock) + '</div>' : '<b>Saved.</b> ') +
+      esc([S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item].filter(String).join(' · ')) + '</div>';
+  }
+  if (!S.editing) {
+    h += '<h2>What are you counting?</h2><div class="chips one">';
+    DATA.categories.forEach(function (c) { h += '<button class="chip' + (S.cat === c.code ? ' on' : '') + '" data-cat="' + c.code + '">' + esc(c.name) + '</button>'; });
+    h += '</div>';
+  } else {
+    h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
+  }
+  if (S.cat === 'steel') {
+    h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    if (FLAT.indexOf(f.shape) >= 0) {
+      var gt = gaugeTable(f.grade);
+      h += '<label for="f_gauge">Thickness: gauge, or inches (0.25, 3/16)</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga">' +
+        '<div class="chips one" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>' ;
+      h += '<div class="row"><div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
+           '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>';
+    } else {
+      h += '<div class="row"><div><label for="f_gauge">Gauge / wall</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="11 ga, 1/4&quot;"></div>' +
+           '<div><label for="f_size">Size</label><input id="f_size" value="' + esc(f.size) + '" placeholder="2x2 x 24 ft"></div></div>';
+    }
+  } else {
+    h += '<label for="f_item">' + (S.cat === 'wip' || S.cat === 'finished' ? 'What is it?' : 'Item') + '</label><input id="f_item" value="' + esc(f.item) + '" placeholder="' +
+      (S.cat === 'hardware' ? '1/2&quot; Huck bolt, hinge, decal' : S.cat === 'resale' ? 'Heat mat, flooring, plastic panel' : 'Crate side frames, welded gates') + '">';
+    var picks = QUICK[S.cat] || [];
+    if (picks.length) h += '<div class="chips" style="margin-top:8px">' + picks.map(function (p) { return '<button class="chip' + (f.item === p ? ' on' : '') + '" data-pick="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>';
+    h += '<label for="f_size">Size / spec</label><input id="f_size" value="' + esc(f.size) + '" placeholder="' + (S.cat === 'hardware' ? '1/2-13 x 1-1/2, 3/8 Huck' : '') + '">';
+    if (S.cat === 'wip' || S.cat === 'finished') h += '<label for="f_job">Job / customer</label><input id="f_job" value="' + esc(f.job) + '">';
+  }
+  var units = UNITS[S.cat] || ['ea'];
+  h += '<div class="row qrow"><div><label for="f_qty">Qty</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
+       '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
+  if (S.cat === 'steel') {
+    var flat = FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
+    var wHtml = '<label for="f_weight">Weight lb' + (flat ? ' (auto)' : '') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
+      '<div class="hint" id="calcHint">' + (flat ? (cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + f.grade + ' density.' : 'Enter material, thickness, width, length and quantity to calculate.') + ' You can type over it.' : 'Weight sets the steel\'s value. Estimate if you can\'t weigh it.') + '</div>';
+  }
+  var noteIn = '<label for="f_notes">Notes</label><input id="f_notes" value="' + esc(f.notes) + '">';
+  if (S.cat === 'steel') {
+    h += '<div class="row wrow"><div>' + wHtml + '</div><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
+      (f.notes || S.showNote ? '' : '<div class="nbtn"><button class="ghost" id="addNote">+ Note</button></div>') + '</div>';
+    if (f.notes || S.showNote) h += noteIn;
+  } else {
+    h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div><div>' + noteIn + '</div></div>';
+  }
+  if (S.err) h += '<div class="msg err">' + esc(S.err) + '</div>';
+  h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save') + '</button>';
+  return h;
+}
+
+function listView() {
+  var t = DATA.totals || {}, h = '<div class="tot">';
+  DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
+  h += '</div><button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
+  if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
+  DATA.entries.forEach(function (e) {
+    var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
+    var sub = [e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
+    h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + (e.notes ? ' · ' + esc(e.notes) : '') + '</div>' +
+      '<div class="acts"><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button></div></div>';
+  });
+  return h;
+}
+
+function wire() {
+  document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { keep(); S.tab = b.getAttribute('data-tab'); S.err = ''; render(); }; });
+  document.querySelectorAll('[data-cat]').forEach(function (b) { b.onclick = function () { keep(); S.cat = b.getAttribute('data-cat'); S.form = { loc: S.form.loc }; S.last = null; S.err = ''; render(); }; });
+  ['shape', 'grade', 'unit'].forEach(function (k) {
+    document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k !== 'unit') S.form.weightManual = false; render(); }; });
+  });
+  document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { keep(); S.form.item = b.getAttribute('data-pick'); render(); }; });
+  document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
+  ['f_gauge', 'f_w', 'f_l', 'f_qty'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
+  var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; };
+  var sv = document.getElementById('save'); if (sv) sv.onclick = save;
+  var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
+  var ce = document.getElementById('cancelEdit'); if (ce) ce.onclick = function () { S.editing = null; S.form = {}; S.tab = 'list'; render(); };
+  var rl = document.getElementById('reload'); if (rl) rl.onclick = reload;
+  document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
+  document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { del(b.getAttribute('data-del'), b); }; });
+}
+
+function liveCalc() {
+  keep();
+  if (S.cat !== 'steel' || FLAT.indexOf(S.form.shape) < 0 || S.form.weightManual) return;
+  var cw = calcWeight(), we = document.getElementById('f_weight'), hint = document.getElementById('calcHint');
+  if (we) we.value = cw ? cw.lb : '';
+  if (hint) hint.textContent = cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + S.form.grade + ' density. You can type over it.' : 'Enter material, thickness, width, length and quantity to calculate.';
+}
+
+function payload() {
+  keep();
+  var f = S.form, units = UNITS[S.cat] || ['ea'];
+  var flat = S.cat === 'steel' && FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
+  return { cat: S.cat, item: f.item, shape: f.shape, grade: f.grade, gauge: f.gauge,
+    size: flat && f.w && f.l ? f.w + ' x ' + f.l + ' in' : f.size, qty: f.qty, unit: f.unit || units[0],
+    weight: f.weight, loc: f.loc, job: f.job, notes: f.notes,
+    thk: cw ? cw.thk : (flat ? parseThk(f.gauge, f.grade) : ''), w: flat ? f.w : '', l: flat ? f.l : '' };
+}
+
+function save() {
+  if (S.busy) return;
+  var p = payload();
+  S.busy = true; S.err = ''; render();
+  var ok = function (res) {
+    S.busy = false;
+    if (S.editing) {
+      DATA.entries = DATA.entries.map(function (e) { return e.id === res.entry.id ? res.entry : e; });
+      S.editing = null; S.tab = 'list';
+    } else {
+      DATA.entries.unshift(res.entry);
+      S.last = res.entry;
+      S.form = { loc: S.form.loc, shape: S.cat === 'steel' ? S.form.shape : '', grade: S.cat === 'steel' ? S.form.grade : '', unit: S.form.unit };
+      window.scrollTo(0, 0);
+    }
+    DATA.totals = res.totals; render();
+  };
+  var bad = function (e) { S.busy = false; S.err = (e && e.message ? e.message : 'Not saved: no connection? Try again.') + (S.cat === 'steel' && !S.editing ? ' Do not write a number on the stack yet.' : ''); render(); };
+  var run = google.script.run.withSuccessHandler(ok).withFailureHandler(bad);
+  if (S.editing) run.updateEntry(DATA.token, S.editing.id, p); else run.saveEntry(DATA.token, p);
+}
+
+function startEdit(id) {
+  var e = DATA.entries.filter(function (x) { return x.id === id; })[0];
+  if (!e) return;
+  S.editing = e; S.cat = catCode(e.cat); S.last = null; S.err = '';
+  S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, weightManual: true };
+  S.tab = 'count'; render(); window.scrollTo(0, 0);
+}
+
+function del(id, btn) {
+  if (btn.getAttribute('data-sure') !== '1') { btn.setAttribute('data-sure', '1'); btn.textContent = 'Tap again to delete'; return; }
+  btn.disabled = true;
+  google.script.run.withSuccessHandler(function (res) {
+    DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; }); DATA.totals = res.totals; render();
+  }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Could not delete'; }).deleteEntry(DATA.token, id);
+}
+
+function reload() {
+  google.script.run.withSuccessHandler(function (res) { DATA.entries = res.entries; DATA.totals = res.totals; render(); })
+    .withFailureHandler(function () {}).refresh(DATA.token);
+}
+
+render();
+if (!TOKEN) { DATA = { ok: false }; render(); }
+else apiCall('boot', [TOKEN]).then(function (d) { DATA = d; render(); }, function (e) {
+  DATA = { ok: false }; render();
+  document.getElementById('app').querySelector('.msg').textContent = 'Could not load: ' + e.message + ' Check your connection and reload.';
+});
+</script>
+</body>
+</html>
