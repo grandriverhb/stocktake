@@ -22,7 +22,7 @@
   .chips{display:flex;flex-wrap:wrap;gap:5px}.chips .chip{flex:1 1 auto}.gauges{flex-wrap:nowrap;gap:4px}.gauges .chip{padding:0 2px;font-size:13px;min-width:0}
   .chip{min-height:34px;padding:0 7px;border-radius:17px;border:2px solid #C5CBD3;background:#fff;font-size:15px;font-weight:600;color:#14181D}
   .chip.on{border-color:#C26A00;background:#FFF1DE;color:#7A4300}
-  label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
+  label{display:block;font-size:13px;color:#3B4450;margin:6px 0 2px;font-weight:600}
   input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
   textarea{min-height:70px}
   .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}.tagrow .sbtn{flex:0 0 auto;display:flex;align-items:flex-end}.tagrow .sbtn .ghost{min-height:44px;background:#1B2026;color:#fff;border:0}
@@ -33,7 +33,7 @@
   .msg{padding:8px 12px;border-radius:10px;margin-top:8px;font-size:15px}
   .err{background:#FDE8E8;color:#8A1C1C}
   .done{background:#E4F5EA;color:#14532D;text-align:center}
-  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:34px;font-weight:800;letter-spacing:1px;margin:2px 0}
+  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:1px;display:inline-block;margin:0 6px;vertical-align:middle}.coilft{font-size:15px;font-weight:700;color:#14532D;margin-top:6px}
   .card{background:#fff;border:1px solid #DDE1E6;border-radius:12px;padding:12px 14px;margin-bottom:10px}
   .card .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
   .card .sub{font-size:15px;color:#3B4450;margin-top:4px}
@@ -115,6 +115,7 @@ function shapeDefaults() {
   var f = S.form;
   if (f.shape === 'Rod') { f.unit = 'pcs'; if (!f.blen) f.blen = '12'; }
   else if (f.shape === 'Wire') f.unit = 'lb';
+  else if (f.shape === 'Coil') f.unit = 'pcs';
   else if (FLAT.indexOf(f.shape) >= 0) f.unit = 'sheets';
 }
 function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen', 'tag'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
@@ -134,19 +135,18 @@ function render() {
 function countView() {
   var f = S.form, h = '';
   if (S.last) {
-    h += '<div class="msg done">' + (S.last.stock ? (S.last.tag ? 'Saved under its tag number (no Sharpie needed):' : 'Saved. Write this on the stack:') + '<div class="stock">' + esc(S.last.stock) + '</div>' : '<b>Saved.</b> ') +
+    h += '<div class="msg done">' + (S.last.stock ? (S.last.tag ? 'Saved under tag' : 'Saved. Write on stack:') + '<span class="stock">' + esc(S.last.stock) + '</span><br>' : '<b>Saved.</b> ') +
       esc([S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item].filter(String).join(' · ')) + '</div>';
   }
   if (!S.editing) {
-    h += '<h2>What are you counting?</h2><div class="chips one">';
+    h += '<div class="chips one" style="margin-top:4px">';
     DATA.categories.forEach(function (c) { h += '<button class="chip' + (S.cat === c.code ? ' on' : '') + '" data-cat="' + c.code + '">' + esc(SHORT[c.code] || c.name) + '</button>'; });
     h += '</div>';
   } else {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
-    h += '<div class="row tagrow"><div><label for="f_tag">Tag no. (blank = new L-number)</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan or type"></div><div class="sbtn"><button class="ghost" id="scanBtn">Scan tag</button></div></div>' +
-      (f.heat || f.supplier ? '<div class="hint">' + esc([f.heat ? 'Heat ' + f.heat : '', f.supplier].filter(String).join(' · ')) + '</div>' : '');
+    h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Scan tag</button></div></div>' ;
     h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
     h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
@@ -155,6 +155,11 @@ function countView() {
            '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>' +
         '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>';
+    } else if (f.shape === 'Coil') {
+      var gtc = gaugeTable(f.grade);
+      h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="16 ga or .059"></div>' +
+           '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="3.80"></div></div>' +
+        '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gtc).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>';
     } else if (f.shape === 'Rod') {
       h += '<div class="row"><div><label for="f_dia">Diameter (in)</label><input id="f_dia" inputmode="decimal" value="' + esc(f.dia) + '" placeholder="1/2"></div>' +
            '<div><label for="f_blen">Length (ft)</label><input id="f_blen" inputmode="decimal" value="' + esc(f.blen) + '"></div></div>' +
@@ -184,6 +189,7 @@ function countView() {
     h += '<div class="row wrow"><div>' + wHtml + '</div><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
       (f.notes || S.showNote ? '' : '<div class="nbtn"><button class="ghost" id="addNote">+ Note</button></div>') + '</div>';
     if (f.notes || S.showNote) h += noteIn;
+    if (f.shape === 'Coil') h += '<div class="coilft" id="coilFt">' + esc(coilFtText()) + '</div>';
   } else {
     h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div><div>' + noteIn + '</div></div>';
   }
@@ -195,7 +201,7 @@ function countView() {
 function listView() {
   var t = DATA.totals || {}, h = '<div class="tot">';
   DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
-  h += '</div><button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
+  h += '</div>' + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
   DATA.entries.forEach(function (e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
@@ -242,6 +248,37 @@ function saveCost(id, btn) {
   }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Not saved'; }).setCost(DATA.token, id, val);
 }
 
+// ---- Coil footage: feet = weight / (thickness x width x 12 x density) ----
+function coilFeet() {
+  var f = S.form, d = DENSITY[f.grade], th = parseThk(f.gauge, f.grade), w = num(f.w), lb = num(f.weight);
+  if (!d || !(th > 0) || !(w > 0) || !(lb > 0)) return 0;
+  return Math.round(lb / (d * th * w * 12));
+}
+function coilFtText() {
+  var ft = coilFeet();
+  return ft ? '≈ ' + ft.toLocaleString('en-US') + ' ft of coil' : 'Enter material, thickness, width and weight to get the feet of coil.';
+}
+function entryFeet(e) {
+  if (e.l !== '' && e.l != null && +e.l > 0) return e.l / 12;
+  var d = DENSITY[e.grade], th = +e.thk, w = +e.w, lb = +e.weight;
+  return d && th > 0 && w > 0 && lb > 0 ? lb / (d * th * w * 12) : 0;
+}
+function coilSummary() {
+  var g = {};
+  DATA.entries.forEach(function (e) {
+    if (e.cat !== 'Steel' || e.shape !== 'Coil') return;
+    var k = [e.grade || '?', e.gauge || (e.thk ? (+e.thk).toFixed(4) + '"' : '?'), (e.w || '?') + '" wide'].join(' · ');
+    var x = g[k] || (g[k] = { lb: 0, ft: 0, n: 0 });
+    x.n++; x.lb += +e.weight || 0; x.ft += entryFeet(e);
+  });
+  var keys = Object.keys(g).sort();
+  if (!keys.length) return '';
+  return '<div class="card"><div class="top"><span>Coil on hand</span><span style="font-weight:500;font-size:14px">feet by material and width</span></div>' +
+    keys.map(function (k) { var x = g[k];
+      return '<div class="sub" style="display:flex;justify-content:space-between;gap:8px"><span>' + esc(k) + '</span><b>' + Math.round(x.ft).toLocaleString('en-US') + ' ft</b></div>' +
+        '<div class="hint" style="margin:0 0 6px">' + x.n + (x.n === 1 ? ' line · ' : ' lines · ') + Math.round(x.lb).toLocaleString('en-US') + ' lb</div>'; }).join('') + '</div>';
+}
+
 // ---- Tag scanner (camera). Reads the barcodes on supplier tags and fills the form. ----
 var SCAN_LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
 var scanner = null, scanGot = [], lastCode = '';
@@ -284,6 +321,7 @@ function parseProduct(s, got) {
   else if (/GR(ADE)?\.?\s*50/.test(u)) { f.grade = 'Grade 50'; got.push('Grade 50'); hit = true; }
   if ((m = u.match(/(\d{1,2})\s*GA\b/))) { f.gauge = parseInt(m[1], 10) + ' ga'; got.push(f.gauge); hit = true; }
   if ((m = u.match(/([\d.]+)\s*X\s*([\d.]+)\s*X\s*([\d.]+)/))) { if (!m[0].match(/GA/)) { f.gauge = f.gauge || m[1]; } f.w = m[2]; f.l = m[3]; got.push(m[2] + ' x ' + m[3]); hit = true; }
+  if ((m = u.match(/GA\s*X\s*([\d.]+)/))) { f.w = m[1]; got.push(m[1] + '" wide'); hit = true; }
   if (hit && /COIL/.test(u)) f.shape = 'Coil';
   if (hit && !f.shape) f.shape = 'Sheet';
   if (hit) shapeDefaults();
@@ -319,7 +357,7 @@ function wire() {
   document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
   ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
-  var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; };
+  var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
   var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
@@ -333,6 +371,7 @@ function wire() {
 
 function liveCalc() {
   keep();
+  var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText();
   if (S.cat !== 'steel' || !isCalc(S.form.shape) || S.form.weightManual) return;
   var cw = calcWeight(), we = document.getElementById('f_weight'), hint = document.getElementById('calcHint');
   if (we) we.value = cw ? cw.lb : '';
@@ -353,6 +392,7 @@ function payload() {
     o.thk = dia > 0 ? dia : ''; o.w = ''; o.l = L > 0 ? L * 12 : '';
     if (!f.weightManual && rw) o.weight = rw.lb;
   }
+  if (S.cat === 'steel' && f.shape === 'Coil') { var cft = coilFeet(); o.thk = parseThk(f.gauge, f.grade) || ''; o.w = f.w || ''; o.l = cft ? cft * 12 : ''; o.size = f.w ? f.w + ' in wide' : f.size; }
   if (S.cat === 'steel') { o.tag = f.tag || ''; o.heat = f.heat || ''; o.supplier = f.supplier || ''; }
   return o;
 }
