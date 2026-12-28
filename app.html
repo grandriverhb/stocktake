@@ -335,20 +335,22 @@ function parseTagText(text) {
   o.coil = /\bCOIL\b/.test(u);
   m = firstHit(u, [/(\d*\.\d+)"? ?(?:NOM\.?)? ?X ?(\d+(?:\.\d+)?)"? ?X ?(\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) > 0.005 && tnum(x[1]) < 2; });
   if (m) { o.thk = m[1]; o.w = m[2]; o.l = m[3]; }
-  if (!o.thk) { m = firstHit(u, [/THICK(?:NESS)?[^0-9.\n]{0,6}(\d*\.\d+)/, /GAUGE[^0-9.]{0,8}(0?\.\d{2,4})/, /(?:^|[^0-9])(0?\.\d{2,4}) ?X ?\d+(?:\.\d+)?/], function (x) { return tnum(x[1]) > 0.005 && tnum(x[1]) < 2; }); if (m) o.thk = m[1]; }
-  if (!o.w) { m = firstHit(u, [/WIDTH[^0-9\n]{0,6}(\d+(?:\.\d+)?)/, /0?\.\d{2,4} ?X ?(\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) >= 0.5 && tnum(x[1]) <= 120; }); if (m) o.w = m[1]; }
+  if (!o.thk) { m = firstHit(u, [/THICK(?:NESS)?[^0-9.\n]{0,6}(\d*\.\d+)/, /GAUGE[^0-9.]{0,8}(0?\.\d{2,4})/, /GAUGE[^\n]*\n ?(0?\.\d{2,4})/, /(?:^|[^0-9])(0?\.\d{2,4}) ?X ?\d+(?:\.\d+)?/], function (x) { return tnum(x[1]) > 0.005 && tnum(x[1]) < 2; }); if (m) o.thk = m[1]; }
+  if (!o.w) { m = firstHit(u, [/WIDTH[^0-9\n]{0,6}(\d+(?:\.\d+)?)/, /\d{1,2} ?GA ?X ?(\d+(?:\.\d+)?)/, /0?\.\d{2,4} ?X ?(\d+(?:\.\d+)?)/, /WIDTH[^\n]*\n ?0?\.\d{2,4} (\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) >= 0.5 && tnum(x[1]) <= 120; }); if (m) o.w = m[1]; }
   if (!o.l && !o.coil) { m = firstHit(u, [/LENGTH[^0-9\n]{0,6}(\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) >= 12 && tnum(x[1]) <= 720; }); if (m) o.l = m[1]; }
   ['thk', 'w', 'l'].forEach(function (k) { if (o[k]) o[k] = String(tnum(o[k])); });
-  m = firstHit(u, [/ACTUAL ?WT\.? ?(?:\(2Q\))? ?([\d,]{2,7})/, /THWT[: ]*([\d,]{2,7})/, /([\d,]{2,7})(?:\.\d+)? ?LBS?\b/, /WEIGHT[^0-9\n]{0,6}([\d,]{3,7})/], function (x) { return tnum(x[1]) >= 10; });
-  if (m) o.weight = String(tnum(m[1]));
-  m = firstHit(u, [/(?:^|[^0-9.])(\d{1,4}) ?PCS\b/, /PIECES ?(?:\(Q\))?[^0-9\n]{0,4}(\d{1,4})/, /PCS[: ]+(\d{1,4})/], function (x) { return tnum(x[1]) >= 1; });
-  if (m) o.qty = m[1];
+  m = firstHit(u, [/PIECES ?WEIGHT[^\n]*\n ?(\d{1,4}) ([\d,]{3,7})/]);
+  if (m) { o.qty = m[1]; o.weight = String(tnum(m[2])); }
+  if (!o.weight) m = firstHit(u, [/ACTUAL ?WT\.? ?(?:\(2Q\))? ?([\d,]{2,7})/, /THWT[: ]*([\d,]{2,7})/, /([\d,]{2,7})(?:\.\d+)? ?LBS?\b/, /WEIGHT[^0-9\n]{0,6}([\d,]{3,7})/], function (x) { return tnum(x[1]) >= 10; });
+  if (m && !o.weight) o.weight = String(tnum(m[1]));
+  if (!o.qty) m = firstHit(u, [/(?:^|[^0-9.])(\d{1,4}) ?PCS\b/, /PIECES? ?(?:\(Q\))?[^0-9\n]{0,4}(\d{1,4})/, /PCS[: ]+(\d{1,4})/], function (x) { return tnum(x[1]) >= 1; });
+  if (m && !o.qty) o.qty = m[1];
   m = firstHit(u, [/(?:^|[^0-9])(304|409|439|441)(?:[^0-9]|$)/]);
   if (m) o.grade = m[1] + ' SS'; else if (/A ?-?36\b/.test(u)) o.grade = 'A36'; else if (/GR(?:ADE)?\.? ?50\b/.test(u)) o.grade = 'Grade 50';
   m = firstHit(u, [/(\d{1,2}) ?GA\b/]); if (m) o.gauge = parseInt(m[1], 10) + ' ga';
-  m = firstHit(u, [/HEAT ?(?:NO\.?|#)? ?(?:\(1T\))?[: ]*([A-Z0-9][A-Z0-9\/\-]{3,})/], function (x) { return !/^TREAT/.test(x[1]); });
+  m = firstHit(u, [/HEAT\/PROC(?:ESS)?\.? ?NO\.?[: ]*([A-Z0-9][A-Z0-9\/\-]{3,})/, /HEAT ?(?:NO\.?|#)? ?(?:\(1T\))?[: ]*([A-Z0-9][A-Z0-9\/\-]{3,})/], function (x) { return !/^(TREAT|PROC)/.test(x[1]); });
   if (m) o.heat = m[1];
-  m = firstHit(u, [/TAG ?(?:NO\.?|\(S\)|#)?[: ]+([A-Z0-9][A-Z0-9.\-]{4,})/]); if (m) o.tag = m[1];
+  m = firstHit(u, [/TAG ?(?:NO\.?|NUMBER|\(S\)|#)?[: ]+([A-Z0-9][A-Z0-9.\-]{4,})/], function (x) { return /\d/.test(x[1]); }); if (m) o.tag = m[1];
   return o;
 }
 // Barcodes win for the tag number, heat, weight and pieces; printed text fills the rest (and the real thickness).
