@@ -63,7 +63,7 @@ window.google = { script: { get run() {
     withSuccessHandler: function (f) { ok = f; return o; },
     withFailureHandler: function (f) { bad = f; return o; }
   };
-  ['saveEntry', 'updateEntry', 'deleteEntry', 'refresh'].forEach(function (n) {
+  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'refresh'].forEach(function (n) {
     o[n] = function () { apiCall(n, Array.prototype.slice.call(arguments)).then(ok, function (e) { bad({ message: e.message }); }); };
   });
   return o;
@@ -112,8 +112,8 @@ function render() {
   if (!DATA.ok) { var noCode = !TOKEN; app.innerHTML = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><b>Stock Take</b></span></header><main><div class="msg err">' + (noCode ? 'Your personal code is missing. Open the link Hank sent you (it ends in ?t=...), then add that page to your home screen.' : 'This link is not valid. Open the link Hank sent you, or ask him for a new one.') + '</div></main>'; return; }
   var h = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><b>Stock Take</b></span><span class="who">' + esc(DATA.user.name) + '</span></header>' +
     '<div class="tabs"><button data-tab="count" class="' + (S.tab === 'count' ? 'on' : '') + '">' + (S.editing ? 'Edit line' : 'Count') + '</button>' +
-    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '">' + (DATA.user.admin ? 'All lines' : 'My lines') + ' (' + DATA.entries.length + ')</button></div><main>';
-  h += S.tab === 'count' ? countView() : listView();
+    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '">' + (DATA.user.admin ? 'Lines' : 'My lines') + ' (' + DATA.entries.length + ')</button>' + (DATA.user.admin ? '<button data-tab="prices" class="' + (S.tab === 'prices' ? 'on' : '') + '">Prices</button>' : '') + '</div><main>';
+  h += S.tab === 'count' ? countView() : S.tab === 'prices' ? pricesView() : listView();
   app.innerHTML = h + '</main>';
   wire();
 }
@@ -188,6 +188,41 @@ function listView() {
   return h;
 }
 
+function money(n) { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function noCost(e) { return e.cost === '' || e.cost == null; }
+function pricesView() {
+  var tot = 0, missing = 0;
+  DATA.entries.forEach(function (e) { var v = parseFloat(e.value); if (isFinite(v)) tot += v; if (noCost(e)) missing++; });
+  var pf = S.pf || '';
+  var list = DATA.entries.filter(function (e) { return !pf || (pf === 'none' ? noCost(e) : e.cat === pf); });
+  var h = '<div class="tot"><div>Total value<b>' + money(tot) + '</b></div><div>No price yet<b>' + missing + '</b></div></div>';
+  h += '<div class="chips">' + [['', 'All'], ['none', 'No price'], ['Steel', 'Steel'], ['Hardware & parts', 'Hardware'], ['Resale goods', 'Resale'], ['Work in progress', 'WIP'], ['Finished goods', 'Finished']].map(function (p) {
+    return '<button class="chip' + (pf === p[0] ? ' on' : '') + '" data-pf="' + esc(p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div>';
+  h += '<div style="margin:8px 0"><button class="ghost" id="reload">Refresh</button></div>';
+  if (!list.length) h += '<div class="msg">Nothing here.</div>';
+  list.forEach(function (e) {
+    var steel = e.cat === 'Steel', per = steel ? 'lb' : (e.unit || 'unit'), basis = steel ? e.weight : e.qty;
+    var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
+    var sub = [e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var v = parseFloat(e.value);
+    h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' +
+      '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(e.cost) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
+      '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span><button class="ghost" data-savecost="' + esc(e.id) + '">Save</button></div>' +
+      (basis === '' || basis == null ? '<div class="hint">No ' + (steel ? 'weight' : 'quantity') + ' on this line, so it has no value yet.</div>' : '') + '</div>';
+  });
+  return h;
+}
+
+function saveCost(id, btn) {
+  var inp = document.querySelector('[data-cost="' + id + '"]');
+  var val = inp ? inp.value.replace(/[$,\s]/g, '') : '';
+  btn.disabled = true; btn.textContent = 'Saving…';
+  google.script.run.withSuccessHandler(function (res) {
+    DATA.entries = DATA.entries.map(function (e) { return e.id === res.entry.id ? res.entry : e; }); render();
+  }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Not saved'; }).setCost(DATA.token, id, val);
+}
+
 function wire() {
   document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { keep(); S.tab = b.getAttribute('data-tab'); S.err = ''; render(); }; });
   document.querySelectorAll('[data-cat]').forEach(function (b) { b.onclick = function () { keep(); S.cat = b.getAttribute('data-cat'); S.form = { loc: S.form.loc }; S.last = null; S.err = ''; render(); }; });
@@ -202,6 +237,8 @@ function wire() {
   var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
   var ce = document.getElementById('cancelEdit'); if (ce) ce.onclick = function () { S.editing = null; S.form = {}; S.tab = 'list'; render(); };
   var rl = document.getElementById('reload'); if (rl) rl.onclick = reload;
+  document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { S.pf = b.getAttribute('data-pf'); render(); }; });
+  document.querySelectorAll('[data-savecost]').forEach(function (b) { b.onclick = function () { saveCost(b.getAttribute('data-savecost'), b); }; });
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
   document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { del(b.getAttribute('data-del'), b); }; });
 }
