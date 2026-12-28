@@ -178,7 +178,7 @@ function countView() {
     if (S.cat === 'wip' || S.cat === 'finished') h += '<label for="f_job">Job / customer</label><input id="f_job" value="' + esc(f.job) + '">';
   }
   var units = UNITS[S.cat] || ['ea'];
-  h += '<div class="row qrow"><div><label for="f_qty">Qty</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
+  h += '<div class="row qrow"><div><label for="f_qty">' + (S.cat === 'steel' ? 'Pieces' : 'Qty') + '</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
        '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
     var flat = isCalc(f.shape), cw = flat ? calcWeight() : null;
@@ -343,7 +343,7 @@ function parseTagText(text) {
   if (m) { o.qty = m[1]; o.weight = String(tnum(m[2])); }
   if (!o.weight) m = firstHit(u, [/ACTUAL ?WT\.? ?(?:\(2Q\))? ?([\d,]{2,7})/, /THWT[: ]*([\d,]{2,7})/, /([\d,]{2,7})(?:\.\d+)? ?LBS?\b/, /WEIGHT[^0-9\n]{0,6}([\d,]{3,7})/], function (x) { return tnum(x[1]) >= 10; });
   if (m && !o.weight) o.weight = String(tnum(m[1]));
-  if (!o.qty) m = firstHit(u, [/(?:^|[^0-9.])(\d{1,4}) ?PCS\b/, /PIECES? ?(?:\(Q\))?[^0-9\n]{0,4}(\d{1,4})/, /PCS[: ]+(\d{1,4})/], function (x) { return tnum(x[1]) >= 1; });
+  if (!o.qty) m = firstHit(u, [/(?:^|[^0-9.])(\d{1,4}) ?PCS\b/, /PIECES? ?(?:COUNT)?:? ?(?:\([QO0]\))?[^0-9\n]{0,6}(\d{1,4})(?:\.0+)?\b/, /PCS[: ]+(\d{1,4})/, /(?:^|[^A-Z])(?:QTY|QUANTITY)[: ]+(\d{1,4})/, /PIECES?[^\n]*\n ?(\d{1,4})\b/], function (x) { return tnum(x[1]) >= 1; });
   if (m && !o.qty) o.qty = m[1];
   m = firstHit(u, [/(?:^|[^0-9])(304|409|439|441)(?:[^0-9]|$)/]);
   if (m) o.grade = m[1] + ' SS'; else if (/A ?-?36\b/.test(u)) o.grade = 'A36'; else if (/GR(?:ADE)?\.? ?50\b/.test(u)) o.grade = 'Grade 50';
@@ -448,7 +448,7 @@ function applyScan(text) {
     if (!p || /^0\d$/.test(p)) return;
     if ((m = p.match(/^1T\s*(.+)/i))) { f.heat = m[1].trim(); got.push('Heat ' + f.heat); }
     else if ((m = p.match(/^2Q\s*([\d.,]+)/i))) { f.weight = m[1].replace(/,/g, ''); f.weightManual = true; got.push(f.weight + ' lb'); }
-    else if ((m = p.match(/^Q\s*(\d+)$/i))) { f.qty = m[1]; got.push(m[1] + ' pcs'); }
+    else if ((m = p.match(/^\d?Q\s*(\d+)(?:\.0+)?\s*(?:PCS?|EA)?$/i)) && !/^2Q/i.test(p) && !/^1Q/i.test(p)) { f.qty = m[1]; got.push(m[1] + ' pcs'); }
     else if ((m = p.match(/^[34]?S\s*([A-Z0-9][A-Z0-9.\-]{3,})$/i))) setTag(m[1]);
     else if ((m = p.match(/^P\s*(.+)/i))) { if (!parseProduct(m[1], got)) got.push('Product ' + m[1]); }
     else if ((m = p.match(/^V\s*(.+)/i))) { f.supplier = m[1].trim(); got.push('Supplier ' + f.supplier); }
