@@ -25,7 +25,7 @@
   label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
   input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
   textarea{min-height:70px}
-  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}
+  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}
   .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
   .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
@@ -131,13 +131,12 @@ function countView() {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
-    h += '<h2>Shape</h2><div class="chips">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
-    h += '<h2>Material</h2><div class="chips">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<h2>Shape</h2><div class="chips one">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<h2>Material</h2><div class="chips one">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
       h += '<label for="f_gauge">Thickness: gauge, or inches (0.25, 3/16)</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga">' +
-        '<div class="chips one" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>' +
-        '<div class="hint">' + (isSS(f.grade) ? 'Stainless gauge' : 'Carbon steel gauge') + ' sizes. Pick the material first.</div>';
+        '<div class="chips one" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>' ;
       h += '<div class="row"><div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>';
     } else {
@@ -153,11 +152,11 @@ function countView() {
     if (S.cat === 'wip' || S.cat === 'finished') h += '<label for="f_job">Job / customer</label><input id="f_job" value="' + esc(f.job) + '">';
   }
   var units = UNITS[S.cat] || ['ea'];
-  h += '<div class="row"><div><label for="f_qty">Quantity</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
+  h += '<div class="row qrow"><div><label for="f_qty">Qty</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
        '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
     var flat = FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
-    h += '<label for="f_weight">Weight (lb)' + (flat ? ', calculated' : ', scale or best estimate') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
+    h += '<label for="f_weight">Weight (lb)' + (flat ? ', calculated' : ', weigh or estimate') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
       '<div class="hint" id="calcHint">' + (flat ? (cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + f.grade + ' density.' : 'Enter material, thickness, width, length and quantity to calculate.') + ' You can type over it.' : 'Weight sets the steel\'s value. Estimate if you can\'t weigh it.') + '</div>';
   }
   h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
