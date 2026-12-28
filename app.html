@@ -25,7 +25,8 @@
   label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
   input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
   textarea{min-height:70px}
-  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}
+  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}.tagrow .sbtn{flex:0 0 auto;display:flex;align-items:flex-end}.tagrow .sbtn .ghost{min-height:44px;background:#1B2026;color:#fff;border:0}
+  #scan{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}#reader{flex:1;overflow:hidden}#reader video{width:100%!important;height:100%!important;object-fit:cover}#scan .bar{background:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#scan .got{font-size:15px;min-height:44px;margin-bottom:8px}#scan .big{position:static;width:100%}
   .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
   .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
@@ -116,7 +117,7 @@ function shapeDefaults() {
   else if (f.shape === 'Wire') f.unit = 'lb';
   else if (FLAT.indexOf(f.shape) >= 0) f.unit = 'sheets';
 }
-function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
+function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen', 'tag'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
 
 function render() {
   var app = document.getElementById('app');
@@ -133,7 +134,7 @@ function render() {
 function countView() {
   var f = S.form, h = '';
   if (S.last) {
-    h += '<div class="msg done">' + (S.last.stock ? 'Saved. Write this on the stack:<div class="stock">' + esc(S.last.stock) + '</div>' : '<b>Saved.</b> ') +
+    h += '<div class="msg done">' + (S.last.stock ? (S.last.tag ? 'Saved under its tag number (no Sharpie needed):' : 'Saved. Write this on the stack:') + '<div class="stock">' + esc(S.last.stock) + '</div>' : '<b>Saved.</b> ') +
       esc([S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item].filter(String).join(' · ')) + '</div>';
   }
   if (!S.editing) {
@@ -144,6 +145,8 @@ function countView() {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
+    h += '<div class="row tagrow"><div><label for="f_tag">Tag no. (blank = new L-number)</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan or type"></div><div class="sbtn"><button class="ghost" id="scanBtn">Scan tag</button></div></div>' +
+      (f.heat || f.supplier ? '<div class="hint">' + esc([f.heat ? 'Heat ' + f.heat : '', f.supplier].filter(String).join(' · ')) + '</div>' : '');
     h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
     h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
@@ -239,6 +242,73 @@ function saveCost(id, btn) {
   }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Not saved'; }).setCost(DATA.token, id, val);
 }
 
+// ---- Tag scanner (camera). Reads the barcodes on supplier tags and fills the form. ----
+var SCAN_LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+var scanner = null, scanGot = [], lastCode = '';
+function loadLib(ok, bad) {
+  if (window.Html5Qrcode) return ok();
+  var s = document.createElement('script'); s.src = SCAN_LIB; s.onload = ok; s.onerror = bad; document.head.appendChild(s);
+}
+function setGot(s) { var g = document.getElementById('scanGot'); if (g) g.textContent = s; }
+function openScanner() {
+  keep(); scanGot = []; lastCode = '';
+  var d = document.createElement('div'); d.id = 'scan';
+  d.innerHTML = '<div id="reader"></div><div class="bar"><div class="got" id="scanGot">Scan the TAG barcode (by the big tag number) first, then weight and pieces if you want. Each read fills a box.</div>' +
+    '<button class="big" id="scanDone">Done</button></div>';
+  document.body.appendChild(d);
+  document.getElementById('scanDone').onclick = closeScanner;
+  loadLib(function () {
+    var F = Html5QrcodeSupportedFormats;
+    scanner = new Html5Qrcode('reader', { formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.DATA_MATRIX, F.PDF_417, F.ITF, F.CODABAR],
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    scanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: function (w, h) { return { width: Math.floor(w * 0.92), height: Math.floor(Math.min(w, h) * 0.45) }; } }, onScan, function () {})
+      .catch(function (e) { setGot('The camera did not start. Allow camera access for this site, then tap Done and try again.'); });
+  }, function () { setGot('Could not load the scanner. Check your connection, then try again.'); });
+}
+function closeScanner() {
+  var d = document.getElementById('scan');
+  var fin = function () { if (d) d.remove(); scanner = null; render(); };
+  if (scanner) { try { scanner.stop().then(fin, fin); } catch (e) { fin(); } } else fin();
+}
+function onScan(text) {
+  if (text === lastCode) return;
+  lastCode = text;
+  var got = applyScan(text);
+  if (got.length) scanGot = scanGot.concat(got);
+  setGot(scanGot.length ? 'Got: ' + scanGot.join(' · ') : 'Read "' + text + '" but could not tell what it is. Try the TAG barcode.');
+}
+function parseProduct(s, got) {
+  var f = S.form, u = String(s).toUpperCase(), m, hit = false;
+  if ((m = u.match(/(?:^|[^0-9])(304|409|439|441)(?:[^0-9]|$)/))) { f.grade = m[1] + ' SS'; got.push(f.grade); hit = true; }
+  else if (/A\s*-?\s*36/.test(u)) { f.grade = 'A36'; got.push('A36'); hit = true; }
+  else if (/GR(ADE)?\.?\s*50/.test(u)) { f.grade = 'Grade 50'; got.push('Grade 50'); hit = true; }
+  if ((m = u.match(/(\d{1,2})\s*GA\b/))) { f.gauge = parseInt(m[1], 10) + ' ga'; got.push(f.gauge); hit = true; }
+  if ((m = u.match(/([\d.]+)\s*X\s*([\d.]+)\s*X\s*([\d.]+)/))) { if (!m[0].match(/GA/)) { f.gauge = f.gauge || m[1]; } f.w = m[2]; f.l = m[3]; got.push(m[2] + ' x ' + m[3]); hit = true; }
+  if (hit && /COIL/.test(u)) f.shape = 'Coil';
+  if (hit && !f.shape) f.shape = 'Sheet';
+  if (hit) shapeDefaults();
+  return hit;
+}
+function applyScan(text) {
+  var f = S.form, got = [];
+  var setTag = function (v) { f.tag = String(v).trim().toUpperCase(); got.push('Tag ' + f.tag); };
+  String(text).replace(/^\[\)>/, '').split(/[\x1d\x1e\x04\r\n|]+/).forEach(function (raw) {
+    var p = raw.trim(), m;
+    if (!p || /^0\d$/.test(p)) return;
+    if ((m = p.match(/^1T\s*(.+)/i))) { f.heat = m[1].trim(); got.push('Heat ' + f.heat); }
+    else if ((m = p.match(/^2Q\s*([\d.,]+)/i))) { f.weight = m[1].replace(/,/g, ''); f.weightManual = true; got.push(f.weight + ' lb'); }
+    else if ((m = p.match(/^Q\s*(\d+)$/i))) { f.qty = m[1]; got.push(m[1] + ' pcs'); }
+    else if ((m = p.match(/^[34]?S\s*([A-Z0-9][A-Z0-9.\-]{3,})$/i))) setTag(m[1]);
+    else if ((m = p.match(/^P\s*(.+)/i))) { if (!parseProduct(m[1], got)) got.push('Product ' + m[1]); }
+    else if ((m = p.match(/^V\s*(.+)/i))) { f.supplier = m[1].trim(); got.push('Supplier ' + f.supplier); }
+    else if (/^(1Q|\d?K)/i.test(p)) { /* length or order number: not needed */ }
+    else if (/(\d\s*GA\b|\d\s*X\s*\d|STAINLESS|\bSS\b|^T\s*-?\s*\d{3})/i.test(p)) parseProduct(p, got);
+    else if (/^[A-Z0-9][A-Z0-9.\-]{4,19}$/i.test(p) && !/^\d{1,4}$/.test(p)) setTag(p);
+  });
+  return got;
+}
+window.__applyScan = applyScan;
+
 function wire() {
   document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { keep(); S.tab = b.getAttribute('data-tab'); S.err = ''; render(); }; });
   document.querySelectorAll('[data-cat]').forEach(function (b) { b.onclick = function () { keep(); S.cat = b.getAttribute('data-cat'); S.form = { loc: S.form.loc }; S.last = null; S.err = ''; render(); }; });
@@ -251,6 +321,7 @@ function wire() {
   ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
+  var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
   var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
   var ce = document.getElementById('cancelEdit'); if (ce) ce.onclick = function () { S.editing = null; S.form = {}; S.tab = 'list'; render(); };
   var rl = document.getElementById('reload'); if (rl) rl.onclick = reload;
@@ -282,6 +353,7 @@ function payload() {
     o.thk = dia > 0 ? dia : ''; o.w = ''; o.l = L > 0 ? L * 12 : '';
     if (!f.weightManual && rw) o.weight = rw.lb;
   }
+  if (S.cat === 'steel') { o.tag = f.tag || ''; o.heat = f.heat || ''; o.supplier = f.supplier || ''; }
   return o;
 }
 
@@ -311,7 +383,7 @@ function startEdit(id) {
   var e = DATA.entries.filter(function (x) { return x.id === id; })[0];
   if (!e) return;
   S.editing = e; S.cat = catCode(e.cat); S.last = null; S.err = '';
-  S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, dia: e.shape === 'Rod' ? e.thk : '', blen: e.shape === 'Rod' && e.l ? e.l / 12 : '', weightManual: true };
+  S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, dia: e.shape === 'Rod' ? e.thk : '', blen: e.shape === 'Rod' && e.l ? e.l / 12 : '', tag: e.tag, heat: e.heat, supplier: e.supplier, weightManual: true };
   S.tab = 'count'; render(); window.scrollTo(0, 0);
 }
 
