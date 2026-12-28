@@ -64,7 +64,7 @@ window.google = { script: { get run() {
     withSuccessHandler: function (f) { ok = f; return o; },
     withFailureHandler: function (f) { bad = f; return o; }
   };
-  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'savePhoto', 'refresh'].forEach(function (n) {
+  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'savePhoto', 'markUsed', 'refresh'].forEach(function (n) {
     o[n] = function () { apiCall(n, Array.prototype.slice.call(arguments)).then(ok, function (e) { bad({ message: e.message }); }); };
   });
   return o;
@@ -210,7 +210,7 @@ function listView() {
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + (e.notes ? ' · ' + esc(e.notes) : '') + '</div>' +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
-      '<div class="acts"><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button></div></div>';
+      '<div class="acts"><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Used up</button></div></div>';
   });
   return h;
 }
@@ -319,6 +319,8 @@ function readTagPhoto(file) {
       keep();
       var got = [];
       texts.forEach(function (x) { got = got.concat(applyScan(x)); });
+      var lastTag = got.filter(function (g) { return /^Tag /.test(g); }).pop();
+      got = got.filter(function (g) { return !/^Tag /.test(g) || g === lastTag; }).filter(function (g, i, a) { return a.indexOf(g) === i; });
       S.scanMsg = got.length ? 'From tag: ' + got.join(' · ') : texts.length ? 'Barcodes found but not recognised: ' + texts.join(', ') :
         'No barcodes read. Get closer so the tag fills the photo and hold steady, or type the tag no.';
       render();
@@ -384,6 +386,7 @@ function wire() {
   document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { S.pf = b.getAttribute('data-pf'); render(); }; });
   document.querySelectorAll('[data-savecost]').forEach(function (b) { b.onclick = function () { saveCost(b.getAttribute('data-savecost'), b); }; });
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
+  document.querySelectorAll('[data-used]').forEach(function (b) { b.onclick = function () { markUsed(b.getAttribute('data-used'), b); }; });
   document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { del(b.getAttribute('data-del'), b); }; });
 }
 
@@ -452,6 +455,14 @@ function del(id, btn) {
   google.script.run.withSuccessHandler(function (res) {
     DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; }); DATA.totals = res.totals; render();
   }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Could not delete'; }).deleteEntry(DATA.token, id);
+}
+
+function markUsed(id, btn) {
+  if (btn.getAttribute('data-sure') !== '1') { btn.setAttribute('data-sure', '1'); btn.textContent = 'Tap again: used up'; return; }
+  btn.disabled = true;
+  google.script.run.withSuccessHandler(function (res) {
+    DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; }); DATA.totals = res.totals; render();
+  }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Not saved'; }).markUsed(DATA.token, id);
 }
 
 function reload() {
