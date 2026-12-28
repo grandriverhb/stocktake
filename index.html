@@ -25,7 +25,7 @@
   label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
   input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
   textarea{min-height:70px}
-  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}
+  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}
   .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
   .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
@@ -131,8 +131,8 @@ function countView() {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
-    h += '<h2>Shape</h2><div class="chips one">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
-    h += '<h2>Material</h2><div class="chips one">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
       h += '<label for="f_gauge">Thickness: gauge, or inches (0.25, 3/16)</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga">' +
@@ -156,11 +156,17 @@ function countView() {
        '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
     var flat = FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
-    h += '<label for="f_weight">Weight (lb)' + (flat ? ', calculated' : ', weigh or estimate') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
+    var wHtml = '<label for="f_weight">Weight lb' + (flat ? ' (auto)' : '') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
       '<div class="hint" id="calcHint">' + (flat ? (cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + f.grade + ' density.' : 'Enter material, thickness, width, length and quantity to calculate.') + ' You can type over it.' : 'Weight sets the steel\'s value. Estimate if you can\'t weigh it.') + '</div>';
   }
-  h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
-    '<div><label for="f_notes">Notes</label><input id="f_notes" value="' + esc(f.notes) + '"></div></div>';
+  var noteIn = '<label for="f_notes">Notes</label><input id="f_notes" value="' + esc(f.notes) + '">';
+  if (S.cat === 'steel') {
+    h += '<div class="row wrow"><div>' + wHtml + '</div><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
+      (f.notes || S.showNote ? '' : '<div class="nbtn"><button class="ghost" id="addNote">+ Note</button></div>') + '</div>';
+    if (f.notes || S.showNote) h += noteIn;
+  } else {
+    h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div><div>' + noteIn + '</div></div>';
+  }
   if (S.err) h += '<div class="msg err">' + esc(S.err) + '</div>';
   h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save') + '</button>';
   return h;
@@ -192,6 +198,7 @@ function wire() {
   ['f_gauge', 'f_w', 'f_l', 'f_qty'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
+  var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
   var ce = document.getElementById('cancelEdit'); if (ce) ce.onclick = function () { S.editing = null; S.form = {}; S.tab = 'list'; render(); };
   var rl = document.getElementById('reload'); if (rl) rl.onclick = reload;
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
