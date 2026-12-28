@@ -19,8 +19,8 @@
   .tabs button.on{background:#F2A33A;color:#1B2026}
   main{padding:8px 12px 96px;max-width:640px;margin:0 auto}
   h2{font-size:12px;margin:10px 0 5px;color:#3B4450;text-transform:uppercase;letter-spacing:.05em}
-  .chips{display:flex;flex-wrap:wrap;gap:5px}.chips .chip{flex:1 1 auto}
-  .chip{min-height:38px;padding:0 8px;border-radius:19px;border:2px solid #C5CBD3;background:#fff;font-size:15px;font-weight:600;color:#14181D}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}.chips .chip{flex:1 1 auto}.gauges{flex-wrap:nowrap;gap:4px}.gauges .chip{padding:0 2px;font-size:13px;min-width:0}
+  .chip{min-height:34px;padding:0 7px;border-radius:17px;border:2px solid #C5CBD3;background:#fff;font-size:15px;font-weight:600;color:#14181D}
   .chip.on{border-color:#C26A00;background:#FFF1DE;color:#7A4300}
   label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
   input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
@@ -95,6 +95,7 @@ function calcWeight() {
   if (!d || !(t > 0) || !(w > 0) || !(l > 0) || !(q > 0)) return null;
   return { lb: Math.round(t * w * l * q * d * 10) / 10, thk: t };
 }
+var SHORT = { steel: 'Steel', hardware: 'Hardware', resale: 'Resale', wip: 'WIP', finished: 'Finished' };
 var QUICK = { hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
 var UNITS = { steel: ['sheets', 'pcs', 'ft', 'lb'], hardware: ['ea', 'box', 'bag', 'lb', 'ft'], resale: ['ea', 'box', 'roll', 'ft', 'sq ft'],
   wip: ['ea', 'sets'], finished: ['ea', 'sets'] };
@@ -125,7 +126,7 @@ function countView() {
   }
   if (!S.editing) {
     h += '<h2>What are you counting?</h2><div class="chips one">';
-    DATA.categories.forEach(function (c) { h += '<button class="chip' + (S.cat === c.code ? ' on' : '') + '" data-cat="' + c.code + '">' + esc(c.name) + '</button>'; });
+    DATA.categories.forEach(function (c) { h += '<button class="chip' + (S.cat === c.code ? ' on' : '') + '" data-cat="' + c.code + '">' + esc(SHORT[c.code] || c.name) + '</button>'; });
     h += '</div>';
   } else {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
@@ -135,10 +136,10 @@ function countView() {
     h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
-      h += '<label for="f_gauge">Thickness: gauge, or inches (0.25, 3/16)</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga">' +
-        '<div class="chips one" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>' ;
-      h += '<div class="row"><div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
-           '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>';
+      h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga"></div>' +
+           '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
+           '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>' +
+        '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>';
     } else {
       h += '<div class="row"><div><label for="f_gauge">Gauge / wall</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="11 ga, 1/4&quot;"></div>' +
            '<div><label for="f_size">Size</label><input id="f_size" value="' + esc(f.size) + '" placeholder="2x2 x 24 ft"></div></div>';
