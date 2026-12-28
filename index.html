@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>CCM Stock Take</title>
 <meta name="apple-mobile-web-app-title" content="Stock Take">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,27 +12,27 @@
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F4F5F7;color:#14181D;font-size:17px}
-  header{background:#fff;color:#14181D;padding:8px 16px;height:60px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5;border-bottom:1px solid #DDE1E6}
-  header .brand{display:flex;align-items:center;gap:10px} header .brand img{height:44px;width:auto} header b{font-size:18px} header .who{font-size:14px;color:#3B4450}
-  .tabs{display:flex;background:#1B2026;padding:8px;gap:8px;position:sticky;top:60px;z-index:5}
-  .tabs button{flex:1;min-height:44px;border:0;border-radius:10px;background:#2E353D;color:#E5E7EB;font-size:16px;font-weight:600}
+  header{background:#fff;color:#14181D;padding:6px 12px;height:52px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5;border-bottom:1px solid #DDE1E6}
+  header .brand{display:flex;align-items:center;gap:10px} header .brand img{height:38px;width:auto} header b{font-size:18px} header .who{font-size:14px;color:#3B4450}
+  .tabs{display:flex;background:#1B2026;padding:6px;gap:6px;position:sticky;top:52px;z-index:5}
+  .tabs button{flex:1;min-height:38px;border:0;border-radius:10px;background:#2E353D;color:#E5E7EB;font-size:16px;font-weight:600}
   .tabs button.on{background:#F2A33A;color:#1B2026}
-  main{padding:16px;max-width:640px;margin:0 auto}
-  h2{font-size:15px;margin:18px 0 8px;color:#3B4450;text-transform:uppercase;letter-spacing:.05em}
-  .chips{display:flex;flex-wrap:wrap;gap:8px}
-  .chip{min-height:46px;padding:0 14px;border-radius:23px;border:2px solid #C5CBD3;background:#fff;font-size:16px;font-weight:600;color:#14181D}
+  main{padding:8px 12px 96px;max-width:640px;margin:0 auto}
+  h2{font-size:12px;margin:10px 0 5px;color:#3B4450;text-transform:uppercase;letter-spacing:.05em}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}.chips.one{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.chips.one::-webkit-scrollbar{display:none}.chips.one .chip{flex:0 0 auto}
+  .chip{min-height:38px;padding:0 11px;border-radius:19px;border:2px solid #C5CBD3;background:#fff;font-size:15px;font-weight:600;color:#14181D}
   .chip.on{border-color:#C26A00;background:#FFF1DE;color:#7A4300}
-  label{display:block;font-size:14px;color:#3B4450;margin:12px 0 4px;font-weight:600}
-  input,textarea{width:100%;min-height:50px;border:1px solid #AEB5BF;border-radius:10px;padding:10px 12px;font-size:18px;background:#fff;color:#14181D}
+  label{display:block;font-size:13px;color:#3B4450;margin:8px 0 3px;font-weight:600}
+  input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
   textarea{min-height:70px}
   .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}
-  .big{width:100%;min-height:60px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:20px;font-weight:700;margin-top:18px}
+  .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
   .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
-  .msg{padding:12px 14px;border-radius:10px;margin-top:12px;font-size:16px}
+  .msg{padding:8px 12px;border-radius:10px;margin-top:8px;font-size:15px}
   .err{background:#FDE8E8;color:#8A1C1C}
   .done{background:#E4F5EA;color:#14532D;text-align:center}
-  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:46px;font-weight:800;letter-spacing:1px;margin:6px 0}
+  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:34px;font-weight:800;letter-spacing:1px;margin:2px 0}
   .card{background:#fff;border:1px solid #DDE1E6;border-radius:12px;padding:12px 14px;margin-bottom:10px}
   .card .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
   .card .sub{font-size:15px;color:#3B4450;margin-top:4px}
@@ -40,7 +40,7 @@
   .tot{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
   .tot div{background:#fff;border:1px solid #DDE1E6;border-radius:10px;padding:8px 12px;font-size:14px}
   .tot b{display:block;font-size:20px}
-  .hint{font-size:14px;color:#4B5563;margin-top:6px}
+  .hint{font-size:12px;color:#4B5563;margin-top:3px}
   .hide{display:none}
 </style>
 </head>
@@ -124,7 +124,7 @@ function countView() {
       esc([S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item].filter(String).join(' · ')) + '</div>';
   }
   if (!S.editing) {
-    h += '<h2>What are you counting?</h2><div class="chips">';
+    h += '<h2>What are you counting?</h2><div class="chips one">';
     DATA.categories.forEach(function (c) { h += '<button class="chip' + (S.cat === c.code ? ' on' : '') + '" data-cat="' + c.code + '">' + esc(c.name) + '</button>'; });
     h += '</div>';
   } else {
@@ -136,7 +136,7 @@ function countView() {
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
       h += '<label for="f_gauge">Thickness: gauge, or inches (0.25, 3/16)</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga">' +
-        '<div class="chips" style="margin-top:8px">' + Object.keys(gt).map(function (g) { return '<button class="chip" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>' +
+        '<div class="chips one" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>' +
         '<div class="hint">' + (isSS(f.grade) ? 'Stainless gauge' : 'Carbon steel gauge') + ' sizes. Pick the material first.</div>';
       h += '<div class="row"><div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>';
@@ -154,14 +154,14 @@ function countView() {
   }
   var units = UNITS[S.cat] || ['ea'];
   h += '<div class="row"><div><label for="f_qty">Quantity</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
-       '<div><label>Unit</label><div class="chips">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
+       '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
     var flat = FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
     h += '<label for="f_weight">Weight (lb)' + (flat ? ', calculated' : ', scale or best estimate') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
       '<div class="hint" id="calcHint">' + (flat ? (cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + f.grade + ' density.' : 'Enter material, thickness, width, length and quantity to calculate.') + ' You can type over it.' : 'Weight sets the steel\'s value. Estimate if you can\'t weigh it.') + '</div>';
   }
-  h += '<label for="f_loc">Where is it? (rack, bay)</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3">';
-  h += '<label for="f_notes">Notes</label><textarea id="f_notes">' + esc(f.notes) + '</textarea>';
+  h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
+    '<div><label for="f_notes">Notes</label><input id="f_notes" value="' + esc(f.notes) + '"></div></div>';
   if (S.err) h += '<div class="msg err">' + esc(S.err) + '</div>';
   h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save') + '</button>';
   return h;
