@@ -70,10 +70,10 @@ window.google = { script: { get run() {
 } } };
 var DATA = { ok: false, loading: true };
 var S = { tab: 'count', cat: 'steel', form: {}, editing: null, busy: false, err: '', last: null };
-var SHAPES = ['Sheet', 'Plate', 'Coil', 'Tube', 'Pipe', 'Bar', 'Angle', 'Channel', 'Remnant', 'Other'];
+var SHAPES = ['Sheet', 'Plate', 'Coil', 'Tube', 'Pipe', 'Bar', 'Angle', 'Channel', 'Remnant / drop', 'Other'];
 var GRADES = ['304 SS', '439 SS', '441 SS', '409 SS', 'A36', 'Grade 50', 'Other'];
 var DENSITY = { '304 SS': 0.289, '439 SS': 0.278, '441 SS': 0.279, '409 SS': 0.280, 'A36': 0.2836, 'Grade 50': 0.2836 };
-var FLAT = ['Sheet', 'Plate', 'Remnant'];
+var FLAT = ['Sheet', 'Plate', 'Remnant / drop'];
 // Sheet gauges in inches: stainless gauge and carbon (manufacturers' standard) gauge are different.
 var GAUGE_SS = { 7: 0.1875, 10: 0.1406, 11: 0.1250, 12: 0.1094, 14: 0.0781, 16: 0.0625, 18: 0.0500, 20: 0.0375 };
 var GAUGE_CS = { 7: 0.1793, 10: 0.1345, 11: 0.1196, 12: 0.1046, 14: 0.0747, 16: 0.0598, 18: 0.0478, 20: 0.0359 };
@@ -131,7 +131,7 @@ function countView() {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
-    h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
     h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
