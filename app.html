@@ -310,22 +310,91 @@ function shrinkPhoto(file, max, cb) {
   img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
   img.src = url;
 }
+// ---- Printed text on the tag (thickness, size, weight, pieces...). Read on the phone with Tesseract. ----
+var OCR_LIB = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+var ocrWorker = null;
+function ocrText(dataUrl) {
+  var go = function () {
+    var w = ocrWorker || (ocrWorker = Tesseract.createWorker('eng'));
+    return w.then(function (wk) { return wk.recognize(dataUrl); }).then(function (r) { return r.data.text || ''; });
+  };
+  if (window.Tesseract) return go();
+  return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = OCR_LIB; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }).then(go);
+}
+function tnum(s) { var n = parseFloat(String(s).replace(/,/g, '')); return isFinite(n) ? n : NaN; }
+function firstHit(u, res, test) {
+  for (var i = 0; i < res.length; i++) {
+    var re = new RegExp(res[i].source, 'g'), m;
+    while ((m = re.exec(u))) { if (!test || test(m)) return m; }
+  }
+  return null;
+}
+// Reads what it can from the tag's printed text. Every pattern is tried against the whole tag.
+function parseTagText(text) {
+  var u = String(text).toUpperCase().replace(/[“”″]/g, '"').replace(/[ \t]+/g, ' '), o = {}, m;
+  o.coil = /\bCOIL\b/.test(u);
+  m = firstHit(u, [/(\d*\.\d+)"? ?(?:NOM\.?)? ?X ?(\d+(?:\.\d+)?)"? ?X ?(\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) > 0.005 && tnum(x[1]) < 2; });
+  if (m) { o.thk = m[1]; o.w = m[2]; o.l = m[3]; }
+  if (!o.thk) { m = firstHit(u, [/THICK(?:NESS)?[^0-9.\n]{0,6}(\d*\.\d+)/, /GAUGE[^0-9.]{0,8}(0?\.\d{2,4})/, /(?:^|[^0-9])(0?\.\d{2,4}) ?X ?\d+(?:\.\d+)?/], function (x) { return tnum(x[1]) > 0.005 && tnum(x[1]) < 2; }); if (m) o.thk = m[1]; }
+  if (!o.w) { m = firstHit(u, [/WIDTH[^0-9\n]{0,6}(\d+(?:\.\d+)?)/, /0?\.\d{2,4} ?X ?(\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) >= 0.5 && tnum(x[1]) <= 120; }); if (m) o.w = m[1]; }
+  if (!o.l && !o.coil) { m = firstHit(u, [/LENGTH[^0-9\n]{0,6}(\d+(?:\.\d+)?)/], function (x) { return tnum(x[1]) >= 12 && tnum(x[1]) <= 720; }); if (m) o.l = m[1]; }
+  ['thk', 'w', 'l'].forEach(function (k) { if (o[k]) o[k] = String(tnum(o[k])); });
+  m = firstHit(u, [/ACTUAL ?WT\.? ?(?:\(2Q\))? ?([\d,]{2,7})/, /THWT[: ]*([\d,]{2,7})/, /([\d,]{2,7})(?:\.\d+)? ?LBS?\b/, /WEIGHT[^0-9\n]{0,6}([\d,]{3,7})/], function (x) { return tnum(x[1]) >= 10; });
+  if (m) o.weight = String(tnum(m[1]));
+  m = firstHit(u, [/(?:^|[^0-9.])(\d{1,4}) ?PCS\b/, /PIECES ?(?:\(Q\))?[^0-9\n]{0,4}(\d{1,4})/, /PCS[: ]+(\d{1,4})/], function (x) { return tnum(x[1]) >= 1; });
+  if (m) o.qty = m[1];
+  m = firstHit(u, [/(?:^|[^0-9])(304|409|439|441)(?:[^0-9]|$)/]);
+  if (m) o.grade = m[1] + ' SS'; else if (/A ?-?36\b/.test(u)) o.grade = 'A36'; else if (/GR(?:ADE)?\.? ?50\b/.test(u)) o.grade = 'Grade 50';
+  m = firstHit(u, [/(\d{1,2}) ?GA\b/]); if (m) o.gauge = parseInt(m[1], 10) + ' ga';
+  m = firstHit(u, [/HEAT ?(?:NO\.?|#)? ?(?:\(1T\))?[: ]*([A-Z0-9][A-Z0-9\/\-]{3,})/], function (x) { return !/^TREAT/.test(x[1]); });
+  if (m) o.heat = m[1];
+  m = firstHit(u, [/TAG ?(?:NO\.?|\(S\)|#)?[: ]+([A-Z0-9][A-Z0-9.\-]{4,})/]); if (m) o.tag = m[1];
+  return o;
+}
+// Barcodes win for the tag number, heat, weight and pieces; printed text fills the rest (and the real thickness).
+function mergeTagText(o) {
+  var f = S.form, got = [];
+  if (o.grade && !f.grade) { f.grade = o.grade; got.push(o.grade); }
+  if (o.coil) f.shape = 'Coil';
+  else if (!f.shape && o.thk && o.w && o.l) f.shape = tnum(o.thk) >= 0.1875 ? 'Plate' : 'Sheet';
+  if (o.thk) { f.gauge = o.thk; got.push(o.thk + '" thick'); } else if (o.gauge && !f.gauge) { f.gauge = o.gauge; got.push(o.gauge); }
+  if (o.w && !f.w) { f.w = o.w; got.push(o.w + '" wide'); }
+  if (o.l && !f.l && f.shape !== 'Coil') { f.l = o.l; got.push(o.l + '" long'); }
+  if (o.weight && !f.weight) { f.weight = o.weight; f.weightManual = true; got.push(o.weight + ' lb'); }
+  if (o.qty && !f.qty) { f.qty = o.qty; got.push(o.qty + ' pcs'); }
+  if (o.heat && !f.heat) { f.heat = o.heat; got.push('Heat ' + o.heat); }
+  if (o.tag && !f.tag) { f.tag = o.tag; got.push('Tag ' + o.tag + ' (check it)'); }
+  if (f.shape) shapeDefaults();
+  if (f.shape === 'Coil') f.unit = 'pcs';
+  return got;
+}
+window.__parseTagText = parseTagText;
+
 function readTagPhoto(file) {
   S.scanMsg = 'Reading the tag…'; render();
+  var barGot = [], txtGot = [], barDone = false, txtDone = false;
+  var show = function () {
+    var all = barGot.concat(txtGot).filter(function (g, i, a) { return a.indexOf(g) === i; });
+    S.scanMsg = (all.length ? 'From tag: ' + all.join(' · ') : (barDone && txtDone ? 'Could not read this tag. Get closer so the tag fills the photo, keep it upright and steady, or type it in.' : '')) +
+      (barDone && txtDone ? '' : ' (still reading…)');
+    render();
+  };
   loadLib(function () {
     ZXingWASM.readBarcodes(file, { formats: ZX_FORMATS, maxNumberOfSymbols: 40, tryHarder: true }).then(function (res) {
       var texts = res.map(function (r) { return r.text; }).filter(function (x) { return x; });
       texts.sort(function (a, b) { return scanRank(a) - scanRank(b); });
       keep();
-      var got = [];
-      texts.forEach(function (x) { got = got.concat(applyScan(x)); });
-      var lastTag = got.filter(function (g) { return /^Tag /.test(g); }).pop();
-      got = got.filter(function (g) { return !/^Tag /.test(g) || g === lastTag; }).filter(function (g, i, a) { return a.indexOf(g) === i; });
-      S.scanMsg = got.length ? 'From tag: ' + got.join(' · ') : texts.length ? 'Barcodes found but not recognised: ' + texts.join(', ') :
-        'No barcodes read. Get closer so the tag fills the photo and hold steady, or type the tag no.';
-      render();
-    }, function () { keep(); S.scanMsg = 'Could not read the photo. Type the tag no.'; render(); });
-  }, function () { keep(); S.scanMsg = 'Could not load the tag reader. Check your connection.'; render(); });
+      texts.forEach(function (x) { barGot = barGot.concat(applyScan(x)); });
+      var lastTag = barGot.filter(function (g) { return /^Tag /.test(g); }).pop();
+      barGot = barGot.filter(function (g) { return !/^Tag /.test(g) || g === lastTag; });
+      barDone = true; show();
+    }, function () { barDone = true; show(); });
+  }, function () { barDone = true; show(); });
+  shrinkPhoto(file, 2200, function (big) {
+    if (!big) { txtDone = true; show(); return; }
+    ocrText(big).then(function (text) { keep(); txtGot = mergeTagText(parseTagText(text)); txtDone = true; show(); },
+      function () { txtDone = true; show(); });
+  });
   shrinkPhoto(file, 1600, function (dataUrl) {
     if (!dataUrl) return;
     keep(); S.photoNote = 'Saving photo…'; render();
