@@ -70,7 +70,7 @@ window.google = { script: { get run() {
 } } };
 var DATA = { ok: false, loading: true };
 var S = { tab: 'count', cat: 'steel', form: {}, editing: null, busy: false, err: '', last: null };
-var SHAPES = ['Sheet', 'Plate', 'Coil', 'Tube', 'Pipe', 'Bar', 'Angle', 'Channel', 'Remnant / drop', 'Other'];
+var SHAPES = ['Sheet', 'Plate', 'Coil', 'Tube', 'Pipe', 'Rod', 'Angle', 'Channel', 'Wire', 'Remnant / drop', 'Other'];
 var GRADES = ['304 SS', '439 SS', '441 SS', '409 SS', 'A36', 'Grade 50', 'Other'];
 var DENSITY = { '304 SS': 0.289, '439 SS': 0.278, '441 SS': 0.279, '409 SS': 0.280, 'A36': 0.2836, 'Grade 50': 0.2836 };
 var FLAT = ['Sheet', 'Plate', 'Remnant / drop'];
@@ -91,20 +91,32 @@ function parseThk(t, grade) {
 }
 function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : NaN; }
 function calcWeight() {
+  if (S.form.shape === 'Rod') {
+    var rf = S.form, rd = DENSITY[rf.grade], dia = parseThk(rf.dia, rf.grade), len = num(rf.blen) * 12, rq = num(rf.qty);
+    if (!rd || !(dia > 0) || !(len > 0) || !(rq > 0)) return null;
+    return { lb: Math.round(Math.PI / 4 * dia * dia * len * rq * rd * 10) / 10, thk: dia };
+  }
   var f = S.form, d = DENSITY[f.grade], t = parseThk(f.gauge, f.grade), w = num(f.w), l = num(f.l), q = num(f.qty);
   if (!d || !(t > 0) || !(w > 0) || !(l > 0) || !(q > 0)) return null;
   return { lb: Math.round(t * w * l * q * d * 10) / 10, thk: t };
 }
 var SHORT = { steel: 'Steel', hardware: 'Hardware', resale: 'Resale', wip: 'WIP', finished: 'Finished' };
 var QUICK = { hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
-var UNITS = { steel: ['sheets', 'pcs', 'ft', 'lb'], hardware: ['ea', 'box', 'bag', 'lb', 'ft'], resale: ['ea', 'box', 'roll', 'ft', 'sq ft'],
+var UNITS = { steel: ['sheets', 'pcs', 'ft', 'lb', 'rolls'], hardware: ['ea', 'box', 'bag', 'lb', 'ft'], resale: ['ea', 'box', 'roll', 'ft', 'sq ft'],
   wip: ['ea', 'sets'], finished: ['ea', 'sets'] };
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function catName(code) { var c = DATA.categories.filter(function (x) { return x.code === code; })[0]; return c ? c.name : ''; }
 function catCode(name) { var c = DATA.categories.filter(function (x) { return x.name === name; })[0]; return c ? c.code : ''; }
 function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
-function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
+function isCalc(shape) { return FLAT.indexOf(shape) >= 0 || shape === 'Rod'; }
+function shapeDefaults() {
+  var f = S.form;
+  if (f.shape === 'Rod') { f.unit = 'pcs'; if (!f.blen) f.blen = '12'; }
+  else if (f.shape === 'Wire') f.unit = 'lb';
+  else if (FLAT.indexOf(f.shape) >= 0) f.unit = 'sheets';
+}
+function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
 
 function render() {
   var app = document.getElementById('app');
@@ -140,9 +152,13 @@ function countView() {
            '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>' +
         '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>';
+    } else if (f.shape === 'Rod') {
+      h += '<div class="row"><div><label for="f_dia">Diameter (in)</label><input id="f_dia" inputmode="decimal" value="' + esc(f.dia) + '" placeholder="1/2"></div>' +
+           '<div><label for="f_blen">Length (ft)</label><input id="f_blen" inputmode="decimal" value="' + esc(f.blen) + '"></div></div>' +
+        '<div class="chips" style="margin-top:6px">' + ['12', '20'].map(function (L) { return '<button class="chip' + (String(f.blen) === L ? ' on' : '') + '" data-blen="' + L + '">' + L + ' ft</button>'; }).join('') + '</div>';
     } else {
-      h += '<div class="row"><div><label for="f_gauge">Gauge / wall</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="11 ga, 1/4&quot;"></div>' +
-           '<div><label for="f_size">Size</label><input id="f_size" value="' + esc(f.size) + '" placeholder="2x2 x 24 ft"></div></div>';
+      h += '<div class="row"><div><label for="f_gauge">' + (f.shape === 'Wire' ? 'Gauge / dia' : 'Gauge / wall') + '</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="' + (f.shape === 'Wire' ? '12.5 ga' : '11 ga, 1/4&quot;') + '"></div>' +
+           '<div><label for="f_size">' + (f.shape === 'Wire' ? 'Type / roll size' : 'Size') + '</label><input id="f_size" value="' + esc(f.size) + '" placeholder="' + (f.shape === 'Wire' ? 'Galv, 1/4 mile roll' : '2x2 x 24 ft') + '"></div></div>';
     }
   } else {
     h += '<label for="f_item">' + (S.cat === 'wip' || S.cat === 'finished' ? 'What is it?' : 'Item') + '</label><input id="f_item" value="' + esc(f.item) + '" placeholder="' +
@@ -156,7 +172,7 @@ function countView() {
   h += '<div class="row qrow"><div><label for="f_qty">Qty</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
        '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
-    var flat = FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
+    var flat = isCalc(f.shape), cw = flat ? calcWeight() : null;
     var wHtml = '<label for="f_weight">Weight lb' + (flat ? ' (auto)' : '') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
       '<div class="hint" id="calcHint">' + (flat ? (cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + f.grade + ' density.' : 'Enter material, thickness, width, length and quantity to calculate.') + ' You can type over it.' : 'Weight sets the steel\'s value. Estimate if you can\'t weigh it.') + '</div>';
   }
@@ -227,11 +243,12 @@ function wire() {
   document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { keep(); S.tab = b.getAttribute('data-tab'); S.err = ''; render(); }; });
   document.querySelectorAll('[data-cat]').forEach(function (b) { b.onclick = function () { keep(); S.cat = b.getAttribute('data-cat'); S.form = { loc: S.form.loc }; S.last = null; S.err = ''; render(); }; });
   ['shape', 'grade', 'unit'].forEach(function (k) {
-    document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k !== 'unit') S.form.weightManual = false; render(); }; });
+    document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k === 'shape') shapeDefaults(); if (k !== 'unit') S.form.weightManual = false; render(); }; });
   });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { keep(); S.form.item = b.getAttribute('data-pick'); render(); }; });
   document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
-  ['f_gauge', 'f_w', 'f_l', 'f_qty'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
+  document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
+  ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
@@ -245,7 +262,7 @@ function wire() {
 
 function liveCalc() {
   keep();
-  if (S.cat !== 'steel' || FLAT.indexOf(S.form.shape) < 0 || S.form.weightManual) return;
+  if (S.cat !== 'steel' || !isCalc(S.form.shape) || S.form.weightManual) return;
   var cw = calcWeight(), we = document.getElementById('f_weight'), hint = document.getElementById('calcHint');
   if (we) we.value = cw ? cw.lb : '';
   if (hint) hint.textContent = cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + S.form.grade + ' density. You can type over it.' : 'Enter material, thickness, width, length and quantity to calculate.';
@@ -255,10 +272,17 @@ function payload() {
   keep();
   var f = S.form, units = UNITS[S.cat] || ['ea'];
   var flat = S.cat === 'steel' && FLAT.indexOf(f.shape) >= 0, cw = flat ? calcWeight() : null;
-  return { cat: S.cat, item: f.item, shape: f.shape, grade: f.grade, gauge: f.gauge,
+  var o = { cat: S.cat, item: f.item, shape: f.shape, grade: f.grade, gauge: f.gauge,
     size: flat && f.w && f.l ? f.w + ' x ' + f.l + ' in' : f.size, qty: f.qty, unit: f.unit || units[0],
     weight: f.weight, loc: f.loc, job: f.job, notes: f.notes,
     thk: cw ? cw.thk : (flat ? parseThk(f.gauge, f.grade) : ''), w: flat ? f.w : '', l: flat ? f.l : '' };
+  if (S.cat === 'steel' && f.shape === 'Rod') {
+    var dia = parseThk(f.dia, f.grade), L = num(f.blen), rw = calcWeight();
+    o.gauge = ''; o.size = (f.dia || '?') + '" dia x ' + (f.blen || '?') + ' ft';
+    o.thk = dia > 0 ? dia : ''; o.w = ''; o.l = L > 0 ? L * 12 : '';
+    if (!f.weightManual && rw) o.weight = rw.lb;
+  }
+  return o;
 }
 
 function save() {
@@ -287,7 +311,7 @@ function startEdit(id) {
   var e = DATA.entries.filter(function (x) { return x.id === id; })[0];
   if (!e) return;
   S.editing = e; S.cat = catCode(e.cat); S.last = null; S.err = '';
-  S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, weightManual: true };
+  S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, dia: e.shape === 'Rod' ? e.thk : '', blen: e.shape === 'Rod' && e.l ? e.l / 12 : '', weightManual: true };
   S.tab = 'count'; render(); window.scrollTo(0, 0);
 }
 
