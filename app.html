@@ -25,7 +25,7 @@
   label{display:block;font-size:13px;color:#3B4450;margin:6px 0 2px;font-weight:600}
   input,textarea{width:100%;min-height:44px;border:1px solid #AEB5BF;border-radius:10px;padding:8px 10px;font-size:17px;background:#fff;color:#14181D}
   textarea{min-height:70px}
-  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}.tagrow .sbtn{flex:0 0 auto;display:flex;align-items:flex-end}.tagrow .sbtn .ghost{min-height:44px;background:#1B2026;color:#fff;border:0}
+  .row{display:flex;gap:10px}.row>div{flex:1;min-width:0}.qrow>div:first-child{flex:0 0 90px}#calcHint{display:none}.wrow>div:first-child{flex:0 0 110px}.wrow .nbtn{flex:0 0 auto;display:flex;align-items:flex-end}.wrow .nbtn .ghost{min-height:44px;padding:0 10px}.tagrow .sbtn{flex:0 0 auto;display:flex;align-items:flex-end;gap:6px}#bol{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;overflow:auto}#bol .bolin{background:#F4F5F7;min-height:100%;padding:12px 12px 90px;max-width:640px;margin:0 auto}#bol .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:18px}.bolrow{display:flex !important;gap:10px;align-items:flex-start;background:#fff;border:1px solid #DDE1E6;border-radius:10px;padding:10px;margin:8px 0 !important;font-size:15px !important;font-weight:400 !important;color:#14181D !important}.bolrow input{width:22px;min-height:22px;margin-top:2px;flex:0 0 auto}.bolrow.done{opacity:.6}.bolrow em{color:#8A1C1C;font-style:normal;font-weight:600}.bolrow.done em{color:#14532D}.bolrow small{color:#7A4300}.tagrow .sbtn .ghost{min-height:44px;background:#1B2026;color:#fff;border:0}
   #scan{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}#reader{flex:1;overflow:hidden}#reader video{width:100%!important;height:100%!important;object-fit:cover}#scan .bar{background:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#scan .got{font-size:15px;min-height:44px;margin-bottom:8px}#scan .big{position:static;width:100%}
   .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
@@ -128,8 +128,9 @@ function render() {
     '<div class="tabs"><button data-tab="count" class="' + (S.tab === 'count' ? 'on' : '') + '">' + (S.editing ? 'Edit line' : 'Count') + '</button>' +
     '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '">' + (DATA.user.admin ? 'Lines' : 'My lines') + ' (' + DATA.entries.length + ')</button>' + (DATA.user.admin ? '<button data-tab="prices" class="' + (S.tab === 'prices' ? 'on' : '') + '">Prices</button>' : '') + '</div><main>';
   h += S.tab === 'count' ? countView() : S.tab === 'prices' ? pricesView() : listView();
-  app.innerHTML = h + '</main>';
+  app.innerHTML = h + '</main>' + (S.bol ? bolView() : '');
   wire();
+  if (S.bol) wireBol();
 }
 
 function countView() {
@@ -146,7 +147,7 @@ function countView() {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
-    h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Photo tag</button></div></div>' +
+    h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Photo tag</button><button class="ghost" id="bolBtn">BOL</button></div></div>' +
       (S.scanMsg || S.photoNote ? '<div class="hint scanmsg">' + esc([S.scanMsg, S.photoNote].filter(String).join(' — ')) + '</div>' : '');
     h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
     h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
@@ -313,10 +314,10 @@ function shrinkPhoto(file, max, cb) {
 // ---- Printed text on the tag (thickness, size, weight, pieces...). Read on the phone with Tesseract. ----
 var OCR_LIB = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
 var ocrWorker = null;
-function ocrText(dataUrl) {
+function ocrText(dataUrl, psm) {
   var go = function () {
     var w = ocrWorker || (ocrWorker = Tesseract.createWorker('eng'));
-    return w.then(function (wk) { return wk.recognize(dataUrl); }).then(function (r) { return r.data.text || ''; });
+    return w.then(function (wk) { return wk.setParameters({ tessedit_pageseg_mode: psm || '3' }).then(function () { return wk.recognize(dataUrl); }); }).then(function (r) { return r.data.text || ''; });
   };
   if (window.Tesseract) return go();
   return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = OCR_LIB; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }).then(go);
@@ -371,6 +372,186 @@ function mergeTagText(o) {
   return got;
 }
 window.__parseTagText = parseTagText;
+
+// ---- Bill of lading: read every bundle / coil line and save them all at once ----
+var PDF_LIB = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+var PDF_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+var GRADE_RE = /^(?:T-?)?(304L?|316L?|409|430|439|441|A-?36)$/;
+function gradeName(g) { g = String(g).replace(/^T-?/, '').replace('-', ''); return g === 'A36' ? 'A36' : g.replace(/L$/, '') + ' SS'; }
+function bolNum(s) { var n = parseFloat(String(s).replace(/,/g, '')); return isFinite(n) ? n : NaN; }
+function isNumTok(t) { return /^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+(\.\d+)?$/.test(t); }
+function dimThk(v) { var n = bolNum(v); if (!(n > 0)) return ''; return n >= 30 && String(v).indexOf('.') < 0 ? String(n / 1000) : String(n); }
+function titleCase(s) { return String(s).toLowerCase().replace(/(^|[\s&])\w/g, function (x) { return x.toUpperCase(); }); }
+
+function parseBOL(text) {
+  var U = String(text).toUpperCase().replace(/[|“”]/g, ' ');
+  var lines = U.split(/\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  var out = { rows: [] }, m, ctx = {}, cols = null;
+  if ((m = U.match(/BILL OF LADING[^0-9\n]*\n?[^0-9\n]{0,30}(\d{6,})/))) out.bol = m[1];
+  if ((m = U.match(/(AMERISTOCK METALS|STEEL SALES|OLYMPIC STEEL|S ?& ?S INTERNATIONAL|BLOCK STEEL|ALRO STEEL|RYERSON|ULBRICH|NORTH AMERICAN STAINLESS|OUTOKUMPU|ATLAS)/))) out.supplier = titleCase(m[1]).replace('S&s', 'S&S').replace('S & S', 'S&S');
+  lines.forEach(function (l) {
+    var toks = l.split(' '), gi = -1, i;
+    for (i = 0; i < toks.length; i++) if (GRADE_RE.test(toks[i])) { gi = i; break; }
+    var dm = l.match(/(\d*\.?\d+) ?X ?(\d+(?:\.\d+)?) ?X ?(\d+(?:\.\d+)?)/);
+    if (/\bTAG/.test(l) && /\b(PCS|PIECES)\b/.test(l) && /\b(NET|WEIGHT|WT|LBS?)\b/.test(l) && gi < 0) {
+      cols = [];
+      toks.forEach(function (t) {
+        if (/^TAG/.test(t)) cols.push('tag'); else if (/^(PCS|PIECES)$/.test(t)) cols.push('qty');
+        else if (/^(NET|WEIGHT|WT|LBS?)$/.test(t)) cols.push('weight'); else if (/^MILL/.test(t)) cols.push('mill'); else if (/^HEAT/.test(t)) cols.push('heat');
+      });
+      return;
+    }
+    if (gi >= 0) {
+      var after = toks.slice(gi + 1), nums = after.filter(isNumTok);
+      // Table row: gauge, width, length, pieces, weight after the grade (Ameristock)
+      if (!dm && nums.length >= 4) {
+        var n = nums.map(bolNum), k = n.length;
+        var row = { pre: toks.slice(0, gi), grade: gradeName(toks[gi]), weight: n[k - 1], qty: n[k - 2], l: String(n[k - 3]), w: String(n[k - 4]) };
+        if (k >= 5) { if (nums[k - 5].indexOf('.') >= 0 && n[k - 5] < 1) row.thk = String(n[k - 5]); else if (n[k - 5] <= 30) row.gauge = n[k - 5] + ' ga'; }
+        if (row.weight >= 10 && row.qty >= 1 && row.qty < 2000 && bolNum(row.w) > 0) { row.coil = !(bolNum(row.l) > 0); if (row.coil) row.l = ''; out.rows.push(row); return; }
+      }
+      // TAG  GRADE x THICK x WIDTH x LENGTH  WEIGHT (Steel Sales)
+      if (dm && gi >= 1) {
+        var rest = l.slice(l.indexOf(dm[0]) + dm[0].length).split(' ').filter(isNumTok).map(bolNum);
+        var wt = rest.length ? rest[rest.length - 1] : NaN, pm = l.match(/(\d{1,4}) ?(?:PCS|PC|SHEETS|SHTS)\b/);
+        if (wt >= 10) { out.rows.push({ pre: toks.slice(0, gi), grade: gradeName(toks[gi]), thk: dimThk(dm[1]), w: dm[2], l: dm[3], weight: wt, qty: pm ? +pm[1] : '' }); return; }
+      }
+      // A description line: the rows below it use this material (S&S coil BOL)
+      ctx = { grade: gradeName(toks[gi]) };
+      if ((m = l.match(/(\d{1,2}) ?GA\b/))) ctx.gauge = parseInt(m[1], 10) + ' ga';
+      if ((m = l.match(/GA ?X ?(\d+(?:\.\d+)?)/))) ctx.w = m[1];
+      if (dm) { ctx.thk = dimThk(dm[1]); ctx.w = dm[2]; ctx.l = dm[3]; }
+      ctx.coil = /\bCOIL\b/.test(l);
+      return;
+    }
+    if (/\bCOIL\b/.test(l) && ctx.grade) ctx.coil = true;
+    if (cols && ctx.grade && /^[A-Z0-9][A-Z0-9.\-]{4,}$/.test(toks[0]) && /\d/.test(toks[0])) {
+      var r = { tag: toks[0], grade: ctx.grade, gauge: ctx.gauge, thk: ctx.thk, w: ctx.w, l: ctx.coil ? '' : ctx.l, coil: ctx.coil }, ci = 1;
+      toks.slice(1).forEach(function (v) { var col = cols[ci++]; if (col === 'qty' && /^\d+$/.test(v)) r.qty = +v; else if (col === 'weight' && isNumTok(v)) r.weight = bolNum(v); else if (col === 'heat') r.heat = v; });
+      if (r.weight >= 10) out.rows.push(r);
+    }
+  });
+  // Pick the tag column: the first column before the grade whose values change from row to row (the PO repeats).
+  var ab = out.rows.filter(function (r) { return r.pre; });
+  if (ab.length) {
+    var maxP = Math.max.apply(null, ab.map(function (r) { return r.pre.length; })), pick = -1;
+    for (var p = 0; p < maxP && pick < 0; p++) {
+      var vals = ab.map(function (r) { return r.pre[p]; }).filter(Boolean);
+      var uniq = vals.filter(function (v, j, a) { return a.indexOf(v) === j; });
+      if (vals.length === ab.length && vals.every(function (v) { return /\d/.test(v); }) && (ab.length === 1 ? !/^\d{8}$/.test(vals[0]) : uniq.length > ab.length / 2)) pick = p;
+    }
+    ab.forEach(function (r) { r.tag = pick >= 0 ? r.pre[pick] : (r.pre.filter(function (v) { return /\d/.test(v); }).pop() || ''); delete r.pre; });
+  }
+  // No piece count on the BOL: estimate it from the weight of one sheet.
+  out.rows.forEach(function (r) {
+    if (r.coil || (r.qty !== '' && r.qty != null)) return;
+    var th = r.thk ? bolNum(r.thk) : parseThk(r.gauge, r.grade), d = DENSITY[r.grade], one = th * bolNum(r.w) * bolNum(r.l) * d;
+    if (one > 0) { r.qty = Math.max(1, Math.round(r.weight / one)); r.est = true; }
+  });
+  return out;
+}
+window.__parseBOL = parseBOL;
+
+function bolPayload(r, b) {
+  var th = r.thk ? bolNum(r.thk) : parseThk(r.gauge, r.grade);
+  var shape = r.coil ? 'Coil' : (th >= 0.1875 ? 'Plate' : 'Sheet');
+  var ft = r.coil && th > 0 && bolNum(r.w) > 0 && DENSITY[r.grade] ? Math.round(r.weight / (DENSITY[r.grade] * th * bolNum(r.w) * 12)) : 0;
+  return { cat: 'steel', shape: shape, grade: r.grade, gauge: r.thk || r.gauge || '',
+    size: r.coil ? (r.w ? r.w + ' in wide' : '') : (r.w && r.l ? r.w + ' x ' + r.l + ' in' : ''),
+    qty: r.qty, unit: r.coil ? 'pcs' : 'sheets', weight: r.weight, loc: b.loc,
+    notes: [b.bol ? 'BOL ' + b.bol : 'From BOL', r.est ? 'pieces estimated from weight' : ''].filter(String).join(' · '),
+    thk: th > 0 ? th : '', w: r.w || '', l: r.coil ? (ft ? ft * 12 : '') : (r.l || ''),
+    tag: r.tag || '', heat: r.heat || '', supplier: b.supplier || '', photo: b.url || '' };
+}
+function openBOL() {
+  keep();
+  var inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*,application/pdf'; inp.style.display = 'none';
+  document.body.appendChild(inp);
+  inp.onchange = function () { var f = inp.files && inp.files[0]; inp.remove(); if (f) readBOL(f); };
+  inp.click();
+}
+function pdfText(file) {
+  var load = window.pdfjsLib ? Promise.resolve() : new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = PDF_LIB; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  return load.then(function () {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER;
+    return file.arrayBuffer().then(function (buf) { return pdfjsLib.getDocument({ data: buf }).promise; });
+  }).then(function (pdf) {
+    var pages = []; for (var i = 1; i <= Math.min(pdf.numPages, 5); i++) pages.push(i);
+    return Promise.all(pages.map(function (n) {
+      return pdf.getPage(n).then(function (pg) {
+        return pg.getTextContent().then(function (tc) {
+          var rows = {};
+          tc.items.forEach(function (it) { var y = Math.round(it.transform[5] / 3); (rows[y] = rows[y] || []).push(it); });
+          var text = Object.keys(rows).map(Number).sort(function (a, b) { return b - a; }).map(function (y) {
+            return rows[y].sort(function (a, b) { return a.transform[4] - b.transform[4]; }).map(function (it) { return it.str; }).join(' ');
+          }).join('\n');
+          if (text.replace(/\s/g, '').length > 40) return text;
+          var vp = pg.getViewport({ scale: 2.5 }), c = document.createElement('canvas');
+          c.width = vp.width; c.height = vp.height;
+          return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () { return ocrText(c.toDataURL('image/jpeg', 0.9), '6'); });
+        });
+      });
+    })).then(function (t) { return t.join('\n'); });
+  });
+}
+function readBOL(file) {
+  var isPdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name);
+  S.bol = { rows: [], loc: S.form.loc || '', msg: 'Reading the bill of lading… (about 10 seconds)', uploading: true };
+  render();
+  var textP = isPdf ? pdfText(file) : new Promise(function (ok) { shrinkPhoto(file, 2600, ok); }).then(function (img) { if (!img) throw new Error('photo'); return ocrText(img, '6'); });
+  textP.then(function (text) {
+    var p = parseBOL(text), b = S.bol;
+    if (!b) return;
+    b.bol = p.bol; b.supplier = p.supplier; b.rows = p.rows.map(function (r) { r.on = true; return r; });
+    b.msg = p.rows.length ? 'Found ' + p.rows.length + ' line' + (p.rows.length === 1 ? '' : 's') + '. Check them against the paper, untick any that are wrong, then save.' :
+      'Could not find any lines on this BOL. Try a straighter, closer photo in good light.';
+    render();
+  }, function () { if (S.bol) { S.bol.msg = 'Could not read this file.'; render(); } });
+  var up = function (dataUrl) {
+    google.script.run.withSuccessHandler(function (r) { if (S.bol) { S.bol.url = r.url; S.bol.uploading = false; S.bol.fileNote = 'BOL saved'; render(); } })
+      .withFailureHandler(function () { if (S.bol) { S.bol.uploading = false; S.bol.fileNote = 'BOL file not saved'; render(); } })
+      .savePhoto(DATA.token, dataUrl, 'bol');
+  };
+  if (isPdf) { var fr = new FileReader(); fr.onload = function () { up(fr.result); }; fr.readAsDataURL(file); }
+  else shrinkPhoto(file, 2000, function (d) { if (d) up(d); else if (S.bol) S.bol.uploading = false; });
+}
+function bolView() {
+  var b = S.bol, h = '<div id="bol"><div class="bolin"><div class="top"><b>Bill of lading' + (b.bol ? ' ' + esc(b.bol) : '') + '</b><button class="ghost" id="bolClose">Close</button></div>';
+  h += '<div class="hint" style="font-size:14px">' + esc([b.supplier, b.msg, b.fileNote].filter(Boolean).join(' · ')) + '</div>';
+  if (b.rows.length) {
+    var on = b.rows.filter(function (r) { return r.on && !r.done; });
+    var lb = on.reduce(function (s, r) { return s + (+r.weight || 0); }, 0), pc = on.reduce(function (s, r) { return s + (+r.qty || 0); }, 0);
+    h += '<label for="bolLoc">Location for all of these</label><input id="bolLoc" value="' + esc(b.loc) + '" placeholder="Rack B-3">';
+    h += b.rows.map(function (r, i) {
+      var desc = [r.grade, r.thk ? r.thk + '"' : r.gauge, r.coil ? (r.w ? r.w + '" coil' : 'coil') : (r.w && r.l ? r.w + ' x ' + r.l : ''),
+        r.qty !== '' && r.qty != null ? (r.est ? '≈' : '') + r.qty + ' pcs' : '', (+r.weight).toLocaleString('en-US') + ' lb', r.heat ? 'Heat ' + r.heat : ''].filter(Boolean).join(' · ');
+      return '<label class="bolrow' + (r.done ? ' done' : '') + '"><input type="checkbox" data-bolrow="' + i + '"' + (r.on ? ' checked' : '') + (r.done ? ' disabled' : '') + '><span><b>' + esc(r.tag || '(no tag)') + '</b> · ' + esc(desc) +
+        (r.est ? '<br><small>Pieces estimated from weight. Check the stack.</small>' : '') + (r.err ? '<br><em>' + esc(r.err) + '</em>' : '') + (r.done ? '<br><em>Saved</em>' : '') + '</span></label>';
+    }).join('');
+    h += '<button class="big" id="bolSave"' + (b.busy || !on.length ? ' disabled' : '') + '>' + (b.busy ? 'Saving…' : 'Save ' + on.length + ' line' + (on.length === 1 ? '' : 's') + ' · ' + pc + ' pcs · ' + Math.round(lb).toLocaleString('en-US') + ' lb') + '</button>';
+  }
+  return h + '</div></div>';
+}
+function wireBol() {
+  var c = document.getElementById('bolClose'); if (c) c.onclick = function () { S.bol = null; render(); };
+  var lo = document.getElementById('bolLoc'); if (lo) lo.oninput = function () { S.bol.loc = lo.value; };
+  document.querySelectorAll('[data-bolrow]').forEach(function (x) { x.onchange = function () { S.bol.rows[+x.getAttribute('data-bolrow')].on = x.checked; render(); }; });
+  var s = document.getElementById('bolSave'); if (s) s.onclick = saveBol;
+}
+function saveBol() {
+  var b = S.bol;
+  if (b.uploading) { b.msg = 'One moment, the BOL is still saving to Drive.'; render(); return; }
+  var picks = b.rows.filter(function (r) { return r.on && !r.done; });
+  b.busy = true; render();
+  apiCall('saveMany', [DATA.token, picks.map(function (r) { return bolPayload(r, b); })]).then(function (res) {
+    b.busy = false; var ok = 0;
+    res.results.forEach(function (o, k) { var r = picks[k]; if (o.ok) { r.done = true; r.err = ''; ok++; DATA.entries.unshift(o.entry); } else r.err = o.error; });
+    DATA.totals = res.totals;
+    b.msg = ok + ' saved' + (ok < picks.length ? ', ' + (picks.length - ok) + ' not saved (see the red notes)' : '. You can close this.');
+    render();
+  }, function (e) { b.busy = false; b.msg = 'Not saved: ' + e.message; render(); });
+}
 
 // Draws the photo for the text reader with every barcode already read painted over, so bars are not read as text.
 function maskedPhoto(file, res, max, cb) {
@@ -473,6 +654,7 @@ function wire() {
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
+  var bb = document.getElementById('bolBtn'); if (bb) bb.onclick = openBOL;
   var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
   var ce = document.getElementById('cancelEdit'); if (ce) ce.onclick = function () { S.editing = null; S.form = {}; S.tab = 'list'; render(); };
   var rl = document.getElementById('reload'); if (rl) rl.onclick = reload;
