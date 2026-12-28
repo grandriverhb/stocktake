@@ -372,14 +372,41 @@ function mergeTagText(o) {
 }
 window.__parseTagText = parseTagText;
 
+// Draws the photo for the text reader with every barcode already read painted over, so bars are not read as text.
+function maskedPhoto(file, res, max, cb) {
+  var url = URL.createObjectURL(file), img = new Image();
+  img.onload = function () {
+    var s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    x.fillStyle = '#fff';
+    (res || []).forEach(function (r) {
+      var p = r.position; if (!p) return;
+      var xs = [p.topLeft.x, p.topRight.x, p.bottomLeft.x, p.bottomRight.x], ys = [p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y];
+      var x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), pad = 8;
+      x.fillRect((x0 - pad) * s, (y0 - pad) * s, (Math.max.apply(null, xs) - x0 + 2 * pad) * s, (Math.max.apply(null, ys) - y0 + 2 * pad) * s);
+    });
+    URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg', 0.88));
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+  img.src = url;
+}
+
 function readTagPhoto(file) {
   S.scanMsg = 'Reading the tag…'; render();
-  var barGot = [], txtGot = [], barDone = false, txtDone = false;
+  var barGot = [], txtGot = [], done = false;
   var show = function () {
     var all = barGot.concat(txtGot).filter(function (g, i, a) { return a.indexOf(g) === i; });
-    S.scanMsg = (all.length ? 'From tag: ' + all.join(' · ') : (barDone && txtDone ? 'Could not read this tag. Get closer so the tag fills the photo, keep it upright and steady, or type it in.' : '')) +
-      (barDone && txtDone ? '' : ' (still reading…)');
+    S.scanMsg = all.length ? 'From tag: ' + all.join(' · ') + (done ? '' : ' (still reading…)') :
+      (done ? 'Could not read this tag. Get closer so the tag fills the photo, keep it upright and steady, or type it in.' : 'Reading the tag…');
     render();
+  };
+  var readText = function (res) {
+    maskedPhoto(file, res, 2200, function (img) {
+      if (!img) { done = true; show(); return; }
+      ocrText(img).then(function (text) { keep(); txtGot = mergeTagText(parseTagText(text)); done = true; show(); },
+        function () { done = true; show(); });
+    });
   };
   loadLib(function () {
     ZXingWASM.readBarcodes(file, { formats: ZX_FORMATS, maxNumberOfSymbols: 40, tryHarder: true }).then(function (res) {
@@ -389,14 +416,9 @@ function readTagPhoto(file) {
       texts.forEach(function (x) { barGot = barGot.concat(applyScan(x)); });
       var lastTag = barGot.filter(function (g) { return /^Tag /.test(g); }).pop();
       barGot = barGot.filter(function (g) { return !/^Tag /.test(g) || g === lastTag; });
-      barDone = true; show();
-    }, function () { barDone = true; show(); });
-  }, function () { barDone = true; show(); });
-  shrinkPhoto(file, 2200, function (big) {
-    if (!big) { txtDone = true; show(); return; }
-    ocrText(big).then(function (text) { keep(); txtGot = mergeTagText(parseTagText(text)); txtDone = true; show(); },
-      function () { txtDone = true; show(); });
-  });
+      show(); readText(res);
+    }, function () { readText([]); });
+  }, function () { readText([]); });
   shrinkPhoto(file, 1600, function (dataUrl) {
     if (!dataUrl) return;
     keep(); S.photoNote = 'Saving photo…'; render();
