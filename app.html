@@ -71,7 +71,7 @@ window.google = { script: { get run() {
 } } };
 var DATA = { ok: false, loading: true };
 var S = { tab: 'count', cat: 'steel', form: {}, editing: null, busy: false, err: '', last: null };
-var SHAPES = ['Sheet', 'Plate', 'Coil', 'Tube', 'Pipe', 'Rod', 'Angle', 'Channel', 'Wire', 'Remnant / drop', 'Other'];
+var SHAPES = ['Sheet', 'Coil', 'Tube', 'Pipe', 'Rod', 'Angle', 'Channel', 'Wire', 'Remnant / drop', 'Other'];
 var GRADES = ['304 SS', '439 SS', '441 SS', '409 SS', 'A36', 'Grade 50', 'Other'];
 var DENSITY = { '304 SS': 0.289, '439 SS': 0.278, '441 SS': 0.279, '409 SS': 0.280, 'A36': 0.2836, 'Grade 50': 0.2836 };
 var FLAT = ['Sheet', 'Plate', 'Remnant / drop'];
@@ -362,7 +362,7 @@ function mergeTagText(o) {
   var f = S.form, got = [];
   if (o.grade && !f.grade) { f.grade = o.grade; got.push(o.grade); }
   if (o.coil) f.shape = 'Coil';
-  else if (!f.shape && o.thk && o.w && o.l) f.shape = tnum(o.thk) >= 0.1875 ? 'Plate' : 'Sheet';
+  else if (!f.shape && o.thk && o.w && o.l) f.shape = 'Sheet';
   if (o.thk) { f.gauge = o.thk; got.push(o.thk + '" thick'); } else if (o.gauge && !f.gauge) { f.gauge = o.gauge; got.push(o.gauge); }
   if (o.w && !f.w) { f.w = o.w; got.push(o.w + '" wide'); }
   if (o.l && !f.l && f.shape !== 'Coil') { f.l = o.l; got.push(o.l + '" long'); }
@@ -458,7 +458,7 @@ window.__parseBOL = parseBOL;
 
 function bolPayload(r, b) {
   var th = r.thk ? bolNum(r.thk) : parseThk(r.gauge, r.grade);
-  var shape = r.coil ? 'Coil' : (th >= 0.1875 ? 'Plate' : 'Sheet');
+  var shape = r.coil ? 'Coil' : 'Sheet';
   var ft = r.coil && th > 0 && bolNum(r.w) > 0 && DENSITY[r.grade] ? Math.round(r.weight / (DENSITY[r.grade] * th * bolNum(r.w) * 12)) : 0;
   return { cat: 'steel', shape: shape, grade: r.grade, gauge: r.thk || r.gauge || '',
     size: r.coil ? (r.w ? r.w + ' in wide' : '') : (r.w && r.l ? r.w + ' x ' + r.l + ' in' : ''),
