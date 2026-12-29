@@ -147,7 +147,7 @@ function countView() {
     h += '<h2>Editing ' + esc(S.editing.stock || catName(S.cat)) + '</h2><button class="ghost" id="cancelEdit">Cancel edit</button>';
   }
   if (S.cat === 'steel') {
-    h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Photo tag</button><button class="ghost" id="bolBtn">BOL</button></div></div>' +
+    h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + (f.supplier ? ' · ' + esc(f.supplier) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Photo tag</button><button class="ghost" id="bolBtn">BOL</button></div></div>' +
       (S.scanMsg || S.photoNote ? '<div class="hint scanmsg">' + esc([S.scanMsg, S.photoNote].filter(String).join(' — ')) + '</div>' : '');
     h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
     h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
@@ -207,7 +207,7 @@ function listView() {
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
   DATA.entries.forEach(function (e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
-    var sub = [e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var sub = [e.supplier, e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + (e.notes ? ' · ' + esc(e.notes) : '') + '</div>' +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
@@ -231,7 +231,7 @@ function pricesView() {
   list.forEach(function (e) {
     var steel = e.cat === 'Steel', per = steel ? 'lb' : (e.unit || 'unit'), basis = steel ? e.weight : e.qty;
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
-    var sub = [e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var sub = [e.supplier, e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
     var v = parseFloat(e.value);
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' +
@@ -352,6 +352,8 @@ function parseTagText(text) {
   m = firstHit(u, [/HEAT\/PROC(?:ESS)?\.? ?NO\.?[: ]*([A-Z0-9][A-Z0-9\/\-]{3,})/, /HEAT ?(?:NO\.?|#)? ?(?:\(1T\))?[: ]*([A-Z0-9][A-Z0-9\/\-]{3,})/], function (x) { return !/^(TREAT|PROC)/.test(x[1]); });
   if (m) o.heat = m[1];
   m = firstHit(u, [/TAG ?(?:NO\.?|NUMBER|\(S\)|#)?[: ]+([A-Z0-9][A-Z0-9.\-]{4,})/], function (x) { return /\d/.test(x[1]); }); if (m) o.tag = m[1];
+  m = u.match(/(AMERISTOCK|STEEL SALES|OLYMPIC|BLOCK STEEL|ALRO|S ?& ?S INTERNATIONAL|RYERSON|ULBRICH|NORTH AMERICAN STAINLESS|OUTOKUMPU|ATLAS STEEL|CHICAGO TUBE|KREHER|RUSSEL METALS|EARLE M\.? JORGENSEN|MCNEILUS)/);
+  if (m) o.supplier = ({ AMERISTOCK: 'Ameristock Metals', 'STEEL SALES': 'Steel Sales', OLYMPIC: 'Olympic Steel', 'BLOCK STEEL': 'Block Steel', ALRO: 'Alro Steel' })[m[1]] || titleCase(m[1]).replace(/S ?& ?s/i, 'S&S');
   return o;
 }
 // Barcodes win for the tag number, heat, weight and pieces; printed text fills the rest (and the real thickness).
@@ -366,6 +368,7 @@ function mergeTagText(o) {
   if (o.weight && !f.weight) { f.weight = o.weight; f.weightManual = true; got.push(o.weight + ' lb'); }
   if (o.qty && !f.qty) { f.qty = o.qty; got.push(o.qty + ' pcs'); }
   if (o.heat && !f.heat) { f.heat = o.heat; got.push('Heat ' + o.heat); }
+  if (o.supplier && (!f.supplier || /^\d+$/.test(f.supplier))) { f.supplier = o.supplier; got.push(o.supplier); }
   if (o.tag && !f.tag) { f.tag = o.tag; got.push('Tag ' + o.tag + ' (check it)'); }
   if (f.shape) shapeDefaults();
   if (f.shape === 'Coil') f.unit = 'pcs';
