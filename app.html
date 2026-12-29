@@ -64,7 +64,7 @@ window.google = { script: { get run() {
     withSuccessHandler: function (f) { ok = f; return o; },
     withFailureHandler: function (f) { bad = f; return o; }
   };
-  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'savePhoto', 'markUsed', 'refresh'].forEach(function (n) {
+  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'savePhoto', 'markUsed', 'useSome', 'refresh'].forEach(function (n) {
     o[n] = function () { apiCall(n, Array.prototype.slice.call(arguments)).then(ok, function (e) { bad({ message: e.message }); }); };
   });
   return o;
@@ -211,7 +211,7 @@ function listView() {
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + (e.notes ? ' · ' + esc(e.notes) : '') + '</div>' +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
-      '<div class="acts"><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Used up</button></div></div>';
+      (S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
   });
   return h;
 }
@@ -661,6 +661,9 @@ function wire() {
   document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { S.pf = b.getAttribute('data-pf'); render(); }; });
   document.querySelectorAll('[data-savecost]').forEach(function (b) { b.onclick = function () { saveCost(b.getAttribute('data-savecost'), b); }; });
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
+  var ug = document.getElementById('useGo'); if (ug) ug.onclick = function () { var v = (document.getElementById('useN') || {}).value; if (!v) { S.useErr = 'Type how many were used.'; render(); return; } doUse(S.useId, v); };
+  var ua = document.getElementById('useAll'); if (ua) ua.onclick = function () { var e = DATA.entries.filter(function (x) { return x.id === S.useId; })[0]; doUse(S.useId, e ? e.qty : 1); };
+  var uc = document.getElementById('useCancel'); if (uc) uc.onclick = function () { S.useId = null; S.useErr = ''; render(); };
   document.querySelectorAll('[data-used]').forEach(function (b) { b.onclick = function () { markUsed(b.getAttribute('data-used'), b); }; });
   document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { del(b.getAttribute('data-del'), b); }; });
 }
@@ -732,7 +735,25 @@ function del(id, btn) {
   }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Could not delete'; }).deleteEntry(DATA.token, id);
 }
 
+function useRow(e) {
+  var q = parseFloat(e.qty), unit = e.unit || 'pcs';
+  return '<div class="acts" style="align-items:center;flex-wrap:wrap"><span>How many used?</span><input id="useN" inputmode="decimal" placeholder="' + q + '" style="width:90px;flex:0 0 90px;min-height:44px">' +
+    '<span>of ' + q + ' ' + esc(unit) + '</span></div><div class="acts"><button class="ghost" id="useGo">Use</button><button class="ghost" id="useAll">All ' + q + ' (used up)</button><button class="ghost" id="useCancel">Cancel</button></div>' +
+    (S.useErr ? '<div class="msg err">' + esc(S.useErr) + '</div>' : '');
+}
+function doUse(id, n) {
+  S.useErr = ''; S.useBusy = true;
+  var go = document.getElementById('useGo'); if (go) { go.disabled = true; go.textContent = 'Saving…'; }
+  google.script.run.withSuccessHandler(function (res) {
+    S.useBusy = false; S.useId = null;
+    if (res.usedUp) DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; });
+    else DATA.entries = DATA.entries.map(function (x) { return x.id === id ? res.entry : x; });
+    DATA.totals = res.totals; render();
+  }).withFailureHandler(function (e) { S.useBusy = false; S.useErr = (e && e.message) || 'Not saved'; render(); }).useSome(DATA.token, id, n);
+}
 function markUsed(id, btn) {
+  var e = DATA.entries.filter(function (x) { return x.id === id; })[0];
+  if (e && parseFloat(e.qty) > 1) { S.useId = id; S.useErr = ''; render(); var inp = document.getElementById('useN'); if (inp) inp.focus(); return; }
   if (btn.getAttribute('data-sure') !== '1') { btn.setAttribute('data-sure', '1'); btn.textContent = 'Tap again: used up'; return; }
   btn.disabled = true;
   google.script.run.withSuccessHandler(function (res) {
