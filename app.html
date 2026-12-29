@@ -221,7 +221,7 @@ function countView() {
     h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div><div>' + noteIn + '</div></div>';
   }
   if (S.err) h += '<div class="msg err">' + esc(S.err) + '</div>';
-  h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save') + '</button>';
+  h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : S.editing ? 'Save changes' : S.cat === 'steel' && !String((S.form && S.form.tag) || '').trim() ? 'Save and get stock number' : 'Save') + '</button>';
   return h;
 }
 
@@ -819,6 +819,13 @@ if (!TOKEN) { DATA = { ok: false }; render(); }
 else apiCall('boot', [TOKEN]).then(function (d) { DATA = d; render(); }, function (e) {
   DATA = { ok: false }; render();
   document.getElementById('app').querySelector('.msg').textContent = 'Could not load: ' + e.message + ' Check your connection and reload.';
+});
+
+document.addEventListener('input', function (e) {
+  if (!e.target || e.target.id !== 'f_tag') return;
+  var b = document.getElementById('save');
+  if (!b || b.disabled || S.editing || S.cat !== 'steel') return;
+  b.textContent = String(e.target.value || '').trim() ? 'Save' : 'Save and get stock number';
 });
 </script>
 </body>
