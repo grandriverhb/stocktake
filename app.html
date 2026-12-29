@@ -19,7 +19,7 @@
   .tabs button.on{background:#F2A33A;color:#1B2026}
   main{padding:8px 12px 96px;max-width:640px;margin:0 auto}
   h2{font-size:12px;margin:10px 0 5px;color:#3B4450;text-transform:uppercase;letter-spacing:.05em}
-  .chips{display:flex;flex-wrap:wrap;gap:5px}.chips .chip{flex:1 1 auto}.gauges{flex-wrap:nowrap;gap:4px}.gauges .chip{padding:0 2px;font-size:13px;min-width:0}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}.chips .chip{flex:1 1 auto}.gauges{flex-wrap:wrap;gap:4px}.gauges .chip{padding:0 2px;font-size:13px;min-width:0;flex:1 0 11%;min-height:32px}
   .chip{min-height:34px;padding:0 7px;border-radius:17px;border:2px solid #C5CBD3;background:#fff;font-size:15px;font-weight:600;color:#14181D}
   .chip.on{border-color:#C26A00;background:#FFF1DE;color:#7A4300}
   label{display:block;font-size:13px;color:#3B4450;margin:6px 0 2px;font-weight:600}
@@ -71,6 +71,8 @@ window.google = { script: { get run() {
 } } };
 var DATA = { ok: false, loading: true };
 var S = { tab: 'count', cat: 'steel', form: {}, editing: null, busy: false, err: '', last: null };
+// Heavy sheet thicknesses (inches) as quick picks next to the gauges
+var THICK = [['1"', '1.000'], ['.750"', '0.750'], ['.625"', '0.625'], ['.500"', '0.500'], ['.375"', '0.375'], ['1/4"', '0.250']];
 var SHAPES = ['Sheet', 'Coil', 'Tube', 'Pipe', 'Rod', 'Angle', 'Channel', 'Wire', 'Remnant / drop', 'Other'];
 var GRADES = ['304 SS', '439 SS', '441 SS', '409 SS', 'A36', 'Grade 50', 'Other'];
 var DENSITY = { '304 SS': 0.289, '439 SS': 0.278, '441 SS': 0.279, '409 SS': 0.280, 'A36': 0.2836, 'Grade 50': 0.2836 };
@@ -156,7 +158,8 @@ function countView() {
       h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga"></div>' +
            '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>' +
-        '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') + '</div>';
+        '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') +
+          THICK.map(function (p) { return '<button class="chip' + (f.gauge === p[1] ? ' on' : '') + '" data-thk="' + p[1] + '">' + p[0] + '</button>'; }).join('') + '</div>';
     } else if (f.shape === 'Coil') {
       var gtc = gaugeTable(f.grade);
       h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="16 ga or .059"></div>' +
@@ -652,6 +655,7 @@ function wire() {
     document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k === 'shape') shapeDefaults(); if (k !== 'unit') S.form.weightManual = false; render(); }; });
   });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { keep(); S.form.item = b.getAttribute('data-pick'); render(); }; });
+  document.querySelectorAll('[data-thk]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-thk'); S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
   ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
