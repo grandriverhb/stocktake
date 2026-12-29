@@ -75,10 +75,43 @@
 var APP_URL = 'https://script.google.com/macros/s/AKfycbyK9hYebbKfZ1V7HtRUn7Ej7sTpJT13pZ-tQ3StbaSFkmMYdf-7eDzhGTomaQ3_y-hfuA/exec';
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
 try { if (TOKEN) localStorage.setItem('ccm_st_t', TOKEN); else TOKEN = localStorage.getItem('ccm_st_t') || ''; } catch (e) {}
+// Errors marked .answered came from the server, so nothing was saved. Any other error means we do not know.
+var SAVE_WAIT = 45000;
 function apiCall(fn, args) {
-  return fetch(APP_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
+  var opt = { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' }, timer;
+  if (window.AbortController && (fn === 'saveEntry' || fn === 'saveMany' || fn === 'refresh')) {
+    var ac = new AbortController(); opt.signal = ac.signal;
+    timer = setTimeout(function () { ac.abort(); }, fn === 'saveMany' ? SAVE_WAIT * 4 : SAVE_WAIT);
+  }
+  return fetch(APP_URL, opt)
     .then(function (r) { if (!r.ok) throw new Error('No connection. Try again.'); return r.json(); })
-    .then(function (j) { if (!j.ok) throw new Error(j.error || 'Something went wrong.'); return j.result; });
+    .then(function (j) { if (!j.ok) { var e = new Error(j.error || 'Something went wrong.'); e.answered = true; throw e; } return j.result; })
+    .then(function (x) { clearTimeout(timer); return x; }, function (e) { clearTimeout(timer); throw e; });
+}
+
+// ---------- never save the same line twice ----------
+// When a save gets no answer, the line may still have reached the count sheet. Before sending it again, look.
+function sameVal(sent, got) {
+  got = String(got == null ? '' : got).trim(); sent = String(sent == null ? '' : sent).replace(/[\r\n\t]+/g, ' ').trim();
+  if (/GMT/.test(got)) return true; // the sheet turned something like 3-4 into a date
+  if (sent !== '' && got !== '' && isFinite(num(sent)) && isFinite(num(got)) && /^[\d.,\s]+$/.test(sent + got)) return Math.abs(num(sent) - num(got)) < 0.051;
+  return sent.toLowerCase() === got.toLowerCase();
+}
+function sameLine(p, e) {
+  return e.by === DATA.user.name && catCode(e.cat) === p.cat && sameVal(p.tag, e.tag) &&
+    ['item', 'shape', 'grade', 'gauge', 'qty', 'unit', 'weight', 'loc', 'job'].every(function (k) { return sameVal(p[k], e[k]); });
+}
+function knownIds() { var o = {}; DATA.entries.forEach(function (e) { o[e.id] = 1; }); return o; }
+// Asks the server for the lines and returns, for each payload, the line it already saved (or null).
+function findSaved(list, known) {
+  return apiCall('refresh', [DATA.token]).then(function (res) {
+    var used = {};
+    return { totals: res.totals, found: list.map(function (p) {
+      var hit = res.entries.filter(function (e) { return !known[e.id] && !used[e.id] && sameLine(p, e); })[0] || null;
+      if (hit) used[hit.id] = 1;
+      return hit;
+    }) };
+  });
 }
 // Same calls as inside Google: google.script.run.withSuccessHandler(..).withFailureHandler(..).fn(args)
 window.google = { script: { get run() {
@@ -572,14 +605,38 @@ function saveBol() {
   var b = S.bol;
   if (b.uploading) { b.msg = 'One moment, the BOL is still saving to Drive.'; render(); return; }
   var picks = b.rows.filter(function (r) { return r.on && !r.done; });
+  picks.forEach(function (r) { r.err = +r.weight > 0 ? '' : 'No weight. Add this one by hand.'; });
+  picks = picks.filter(function (r) { return !r.err; });
+  if (!picks.length) { b.msg = 'Nothing to save: these lines have no weight.'; render(); return; }
   b.busy = true; render();
-  apiCall('saveMany', [DATA.token, picks.map(function (r) { return bolPayload(r, b); })]).then(function (res) {
-    b.busy = false; var ok = 0;
-    res.results.forEach(function (o, k) { var r = picks[k]; if (o.ok) { r.done = true; r.err = ''; ok++; DATA.entries.unshift(o.entry); } else r.err = o.error; });
-    DATA.totals = res.totals;
-    b.msg = ok + ' saved' + (ok < picks.length ? ', ' + (picks.length - ok) + ' not saved (see the red notes)' : '. You can close this.');
-    render();
-  }, function (e) { b.busy = false; b.msg = 'Not saved: ' + e.message; render(); });
+  var finish = function () {
+    var left = b.rows.filter(function (r) { return r.on && !r.done; }).length, n = b.rows.filter(function (r) { return r.done; }).length;
+    b.busy = false; b.msg = n + ' saved' + (left ? ', ' + left + ' not saved (see the red notes)' : '. You can close this.'); render();
+  };
+  var lost = function () { b.busy = false; b.msg = 'No answer, so these may or may not be saved. When you have signal, press Save again. Nothing will be counted twice.'; render(); };
+  var send = function () {
+    var todo = picks.filter(function (r) { return !r.done; });
+    if (!todo.length) { finish(); return; }
+    var list = todo.map(function (r) { return bolPayload(r, b); });
+    b.pending = { rows: todo, list: list, known: knownIds() };
+    apiCall('saveMany', [DATA.token, list]).then(function (res) {
+      b.pending = null;
+      res.results.forEach(function (o, k) { var r = todo[k]; if (o.ok) { r.done = true; r.err = ''; DATA.entries.unshift(o.entry); } else r.err = o.error; });
+      DATA.totals = res.totals; finish();
+    }, function (e) {
+      if (e.answered) { b.pending = null; b.busy = false; b.msg = 'Not saved: ' + e.message; render(); return; }
+      check(function (all) { if (all) finish(); else lost(); });
+    });
+  };
+  var check = function (then) {
+    var q = b.pending;
+    findSaved(q.list, q.known).then(function (r) {
+      r.found.forEach(function (hit, k) { if (hit) { q.rows[k].done = true; q.rows[k].err = ''; q.known[hit.id] = 1; DATA.entries.unshift(hit); } });
+      var keepRows = []; q.list = q.list.filter(function (x, k) { if (r.found[k]) return false; keepRows.push(q.rows[k]); return true; }); q.rows = keepRows;
+      DATA.totals = r.totals; then(!q.rows.length);
+    }, lost);
+  };
+  if (b.pending) check(send); else send();
 }
 
 // Draws the photo for the text reader with every barcode already read painted over, so bars are not read as text.
@@ -725,6 +782,7 @@ function payload() {
     if (!f.weightManual && rw) o.weight = rw.lb;
   }
   if (S.cat === 'steel' && f.shape === 'Coil') { var cft = coilFeet(); o.thk = parseThk(f.gauge, f.grade) || ''; o.w = f.w || ''; o.l = cft ? cft * 12 : ''; o.size = f.w ? f.w + ' in wide' : f.size; }
+  if (S.cat === 'steel' && isCalc(f.shape) && !(num(o.weight) > 0)) { var aw = calcWeight(); if (aw) o.weight = aw.lb; }
   if (S.cat === 'steel') { o.tag = f.tag || ''; o.heat = f.heat || ''; o.supplier = f.supplier || ''; o.photo = f.photo || ''; }
   return o;
 }
@@ -733,9 +791,16 @@ function save() {
   if (S.busy) return;
   if (S.photoNote === 'Saving photo…') { keep(); S.err = 'One moment, the tag photo is still saving.'; render(); return; }
   var p = payload();
+  if (S.cat === 'steel' && !p.shape) { S.err = 'Pick the shape (sheet, tube...).'; render(); return; }
+  if (S.cat === 'steel' && !(num(p.weight) > 0)) {
+    S.err = 'Enter the weight in pounds. Steel with no weight would count as $0.'; render();
+    var wb = document.getElementById('f_weight'); if (wb) wb.focus(); return;
+  }
   S.busy = true; S.err = ''; render();
+  var noStack = S.cat === 'steel' && !S.editing ? ' Do not write a number on the stack yet.' : '';
+  var fail = function (m) { S.busy = false; S.err = m; render(); };
   var ok = function (res) {
-    S.busy = false;
+    S.busy = false; S.pending = null;
     if (S.editing) {
       DATA.entries = DATA.entries.map(function (e) { return e.id === res.entry.id ? res.entry : e; });
       S.editing = null; S.tab = 'list';
@@ -747,9 +812,30 @@ function save() {
     }
     DATA.totals = res.totals; render();
   };
-  var bad = function (e) { S.busy = false; S.err = (e && e.message ? e.message : 'Not saved: no connection? Try again.') + (S.cat === 'steel' && !S.editing ? ' Do not write a number on the stack yet.' : ''); render(); };
-  var run = google.script.run.withSuccessHandler(ok).withFailureHandler(bad);
-  if (S.editing) run.updateEntry(DATA.token, S.editing.id, p); else run.saveEntry(DATA.token, p);
+  if (S.editing) { // changing a line twice is harmless
+    apiCall('updateEntry', [DATA.token, S.editing.id, p]).then(ok, function (e) { fail(e.message); });
+    return;
+  }
+  var lost = function () { fail('No answer, so this line may or may not be saved. When you have signal, press Save again. It will not be counted twice.' + noStack); };
+  var send = function () {
+    S.pending = { p: p, known: knownIds() };
+    apiCall('saveEntry', [DATA.token, p]).then(ok, function (e) {
+      if (e.answered) { S.pending = null; fail(e.message + noStack); return; }
+      check(lost);
+    });
+  };
+  // Looks for the line that got no answer. Not there: calls notThere.
+  var check = function (notThere) {
+    var q = S.pending;
+    findSaved([q.p], q.known).then(function (r) {
+      var hit = r.found[0];
+      if (!hit) { notThere(); return; }
+      if (JSON.stringify(q.p) === JSON.stringify(p)) { ok({ entry: hit, totals: r.totals }); return; }
+      S.pending = null; DATA.entries.unshift(hit); DATA.totals = r.totals;
+      fail('The line before this one did get saved' + (hit.stock ? ' as ' + hit.stock : '') + '. If this is a different item, press Save again. If you were only fixing that line, change it under the lines tab.');
+    }, lost);
+  };
+  if (S.pending) check(send); else send();
 }
 
 function startEdit(id) {
