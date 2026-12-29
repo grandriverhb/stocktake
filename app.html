@@ -33,7 +33,7 @@
   .msg{padding:8px 12px;border-radius:10px;margin-top:8px;font-size:15px}
   .err{background:#FDE8E8;color:#8A1C1C}
   .done{background:#E4F5EA;color:#14532D;text-align:center}
-  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:1px;display:inline-block;margin:0 6px;vertical-align:middle}.scanmsg{color:#14532D;font-weight:600;font-size:13px}.coilft{font-size:15px;font-weight:700;color:#14532D;margin-top:6px}
+  .stock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:1px;display:inline-block;margin:0 6px;vertical-align:middle}.scanmsg{color:#14532D;font-weight:600;font-size:13px}.note{background:#FFF8E1;border-left:4px solid #F2A33A;padding:6px 8px;margin-top:6px;font-size:15px;border-radius:6px;color:#3B2A00}.coilft{font-size:15px;font-weight:700;color:#14532D;margin-top:6px}
   .card{background:#fff;border:1px solid #DDE1E6;border-radius:12px;padding:12px 14px;margin-bottom:10px}
   .card .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
   .card .sub{font-size:15px;color:#3B4450;margin-top:4px}
@@ -64,7 +64,7 @@ window.google = { script: { get run() {
     withSuccessHandler: function (f) { ok = f; return o; },
     withFailureHandler: function (f) { bad = f; return o; }
   };
-  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'savePhoto', 'markUsed', 'useSome', 'refresh'].forEach(function (n) {
+  ['saveEntry', 'updateEntry', 'deleteEntry', 'setCost', 'savePhoto', 'markUsed', 'useSome', 'setNote', 'refresh'].forEach(function (n) {
     o[n] = function () { apiCall(n, Array.prototype.slice.call(arguments)).then(ok, function (e) { bad({ message: e.message }); }); };
   });
   return o;
@@ -209,9 +209,9 @@ function listView() {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
     var sub = [e.supplier, e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
-      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + (e.notes ? ' · ' + esc(e.notes) : '') + '</div>' +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
-      (S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
+      (S.noteId === e.id ? noteBox(e) : S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
   });
   return h;
 }
@@ -234,9 +234,10 @@ function pricesView() {
     var sub = [e.supplier, e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
     var v = parseFloat(e.value);
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
-      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
       '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(e.cost) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
       '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span><button class="ghost" data-savecost="' + esc(e.id) + '">Save</button></div>' +
+      (S.noteId === e.id ? noteBox(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">' + (e.notes ? 'Change note' : 'Add note') + '</button></div>') +
       (basis === '' || basis == null ? '<div class="hint">No ' + (steel ? 'weight' : 'quantity') + ' on this line, so it has no value yet.</div>' : '') + '</div>';
   });
   return h;
@@ -664,6 +665,9 @@ function wire() {
   document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { S.pf = b.getAttribute('data-pf'); render(); }; });
   document.querySelectorAll('[data-savecost]').forEach(function (b) { b.onclick = function () { saveCost(b.getAttribute('data-savecost'), b); }; });
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
+  document.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { S.noteId = b.getAttribute('data-note'); S.noteErr = ''; S.useId = null; render(); var n = document.getElementById('noteTxt'); if (n) n.focus(); }; });
+  var ns = document.getElementById('noteSave'); if (ns) ns.onclick = saveNote;
+  var nc = document.getElementById('noteCancel'); if (nc) nc.onclick = function () { S.noteId = null; render(); };
   var ug = document.getElementById('useGo'); if (ug) ug.onclick = function () { var v = (document.getElementById('useN') || {}).value; if (!v) { S.useErr = 'Type how many were used.'; render(); return; } doUse(S.useId, v); };
   var ua = document.getElementById('useAll'); if (ua) ua.onclick = function () { var e = DATA.entries.filter(function (x) { return x.id === S.useId; })[0]; doUse(S.useId, e ? e.qty : 1); };
   var uc = document.getElementById('useCancel'); if (uc) uc.onclick = function () { S.useId = null; S.useErr = ''; render(); };
@@ -736,6 +740,21 @@ function del(id, btn) {
   google.script.run.withSuccessHandler(function (res) {
     DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; }); DATA.totals = res.totals; render();
   }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Could not delete'; }).deleteEntry(DATA.token, id);
+}
+
+function noteLine(e) { return e.notes ? '<div class="note">Note: ' + esc(e.notes) + '</div>' : ''; }
+function noteBox(e) {
+  return '<div class="acts"><textarea id="noteTxt" placeholder="Anything special about this stock: what we paid, damage, who it is for…" style="min-height:80px">' + esc(e.notes) + '</textarea></div>' +
+    '<div class="acts"><button class="ghost" id="noteSave">Save note</button><button class="ghost" id="noteCancel">Cancel</button></div>' +
+    (S.noteErr ? '<div class="msg err">' + esc(S.noteErr) + '</div>' : '');
+}
+function saveNote() {
+  var id = S.noteId, v = (document.getElementById('noteTxt') || {}).value || '';
+  var b = document.getElementById('noteSave'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+  google.script.run.withSuccessHandler(function (res) {
+    S.noteId = null; S.noteErr = '';
+    DATA.entries = DATA.entries.map(function (x) { return x.id === id ? res.entry : x; }); render();
+  }).withFailureHandler(function (e) { S.noteErr = (e && e.message) || 'Not saved'; render(); }).setNote(DATA.token, id, v);
 }
 
 function useRow(e) {
