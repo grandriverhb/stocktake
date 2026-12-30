@@ -159,7 +159,7 @@ function calcWeight() {
   return { lb: Math.round(t * w * l * q * d * 10) / 10, thk: t };
 }
 var SHORT = { steel: 'Steel', hardware: 'Hardware', resale: 'Resale', wip: 'WIP', finished: 'Finished' };
-var QUICK = { resale: ['Paneltim'], hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
+var QUICK = { hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
 var UNITS = { steel: ['sheets', 'pcs', 'ft', 'lb', 'rolls'], hardware: ['ea', 'box', 'bag', 'lb', 'ft'], resale: ['ea', 'box', 'roll', 'ft', 'sq ft'],
   wip: ['ea', 'sets'], finished: ['ea', 'sets'] };
 
@@ -277,7 +277,7 @@ function countView() {
   } else {
     var panel = isPanel(f);
     if (!panel) h += '<label for="f_item">' + (S.cat === 'wip' || S.cat === 'finished' ? 'What is it?' : 'Item') + '</label><input id="f_item" value="' + esc(f.item) + '" placeholder="' +
-      (S.cat === 'hardware' ? '1/2&quot; Huck bolt, hinge, decal' : S.cat === 'resale' ? 'Heat mat, flooring, plastic panel' : 'Crate side frames, welded gates') + '">';
+      (S.cat === 'hardware' ? '1/2&quot; Huck bolt, hinge, decal' : S.cat === 'resale' ? 'Heat mat, flooring' : 'Crate side frames, welded gates') + '">';
     var picks = QUICK[S.cat] || [];
     if (picks.length) h += '<div class="chips" style="margin-top:8px">' + picks.map(function (p) { return '<button class="chip' + ((panel ? p === PANEL : f.item === p) ? ' on' : '') + '" data-pick="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>';
     if (panel) h += panelView();
