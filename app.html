@@ -99,7 +99,7 @@ function sameVal(sent, got) {
 }
 function sameLine(p, e) {
   return e.by === DATA.user.name && catCode(e.cat) === p.cat && sameVal(p.tag, e.tag) &&
-    ['item', 'shape', 'grade', 'gauge', 'qty', 'unit', 'weight', 'loc', 'job'].every(function (k) { return sameVal(p[k], e[k]); });
+    ['item', 'shape', 'grade', 'gauge', 'qty', 'unit', 'weight', 'loc', 'job', 'w', 'l'].every(function (k) { return sameVal(p[k], e[k]); });
 }
 function knownIds() { var o = {}; DATA.entries.forEach(function (e) { o[e.id] = 1; }); return o; }
 // Asks the server for the lines and returns, for each payload, the line it already saved (or null).
@@ -159,9 +159,55 @@ function calcWeight() {
   return { lb: Math.round(t * w * l * q * d * 10) / 10, thk: t };
 }
 var SHORT = { steel: 'Steel', hardware: 'Hardware', resale: 'Resale', wip: 'WIP', finished: 'Finished' };
-var QUICK = { hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
+var QUICK = { resale: ['Paneltim'], hardware: ['Nuts', 'Bolts', 'Anchors', 'Paneltim', 'Hucks', 'Sow nipples', 'Feed nipples'] };
 var UNITS = { steel: ['sheets', 'pcs', 'ft', 'lb', 'rolls'], hardware: ['ea', 'box', 'bag', 'lb', 'ft'], resale: ['ea', 'box', 'roll', 'ft', 'sq ft'],
   wip: ['ea', 'sets'], finished: ['ea', 'sets'] };
+
+// ---------- Paneltim plastic panels (counted in sheets, any size, priced by area) ----------
+// Saved as shape 'Paneltim', type in grade, thickness in gauge, width and length in inches, qty in sheets.
+var PANEL = 'Paneltim', PANEL_THK = [['2"', 2], ['3/4"', 0.75]], PANEL_TYPES = ['Venti', 'Solid'];
+var PANEL_SIZES = [[1000, 2600], [1000, 1200], [800, 1200]]; // Paneltim's own sheet sizes, mm
+var SQFT_M2 = 10.7639104;
+function pref(k, v) { try { if (v) localStorage.setItem('st.' + k, v); return localStorage.getItem('st.' + k) || ''; } catch (e) { return v || ''; } }
+function isPanel(x) { return !!x && x.shape === PANEL; }
+function trimNum(n, d) { return String(+(+n).toFixed(d)); }
+function panelUnit() { return S.form.pu || pref('panelUnit') || 'in'; }
+function panelIn(v) { var n = num(v); return panelUnit() === 'mm' ? n / 25.4 : n; }
+function areaFt(e) { var w = num(e && e.w), l = num(e && e.l); return w > 0 && l > 0 ? w * l / 144 : 0; }
+function areaText(ft) { return trimNum(ft, 2) + ' sq ft (' + trimNum(ft / SQFT_M2, 2) + ' m²)'; }
+function panelHint() {
+  var a = areaFt({ w: panelIn(S.form.pw), l: panelIn(S.form.pl) }), q = num(S.form.qty);
+  return a ? 'Each sheet ' + areaText(a) + (q > 0 ? '. All ' + trimNum(q, 2) + ': ' + areaText(a * q) : '') : 'Tap a size or type it in. Cut pieces: type the real size.';
+}
+function setPanelUnit(u) {
+  var f = S.form, old = panelUnit();
+  if (u !== old) ['pw', 'pl'].forEach(function (k) { var n = num(f[k]); if (n > 0) f[k] = u === 'mm' ? trimNum(n * 25.4, 0) : trimNum(n / 25.4, 2); });
+  f.pu = pref('panelUnit', u) || u;
+}
+function panelView() {
+  var f = S.form, u = panelUnit(), chip = function (attr, v, text, on) { return '<button class="chip' + (on ? ' on' : '') + '" ' + attr + '="' + esc(v) + '">' + esc(text) + '</button>'; };
+  return '<label>Thickness</label><div class="chips one">' + PANEL_THK.map(function (t) { return chip('data-pthk', t[0], t[0], f.gauge === t[0]); }).join('') + '</div>' +
+    (f.gauge === '2"' ? '<label>Kind</label><div class="chips one">' + PANEL_TYPES.map(function (t) { return chip('data-ptype', t, t === 'Venti' ? 'Venti Panel' : t, f.grade === t); }).join('') + '</div>' : '') +
+    '<label>Sheet size</label><div class="chips one">' + PANEL_SIZES.map(function (z, i) {
+      var t = z.map(function (m) { return u === 'mm' ? String(m) : trimNum(m / 25.4, 2); });
+      return chip('data-psize', i, t[0] + ' x ' + t[1], f.pw === t[0] && f.pl === t[1]); }).join('') + '</div>' +
+    '<div class="row"><div><label for="f_pw">Width (' + u + ')</label><input id="f_pw" inputmode="decimal" value="' + esc(f.pw) + '"></div>' +
+    '<div><label for="f_pl">Length (' + u + ')</label><input id="f_pl" inputmode="decimal" value="' + esc(f.pl) + '"></div>' +
+    '<div><label>Measured in</label><div class="chips one">' + chip('data-pu', 'in', 'inches', u === 'in') + chip('data-pu', 'mm', 'mm', u === 'mm') + '</div></div></div>' +
+    '<div class="hint" id="panelHint">' + esc(panelHint()) + '</div>';
+}
+function panelError(p) {
+  if (!p.gauge) return 'Pick the thickness, 2" or 3/4".';
+  if (p.gauge === '2"' && !p.grade) return 'Pick Venti Panel or Solid.';
+  if (!areaFt(p)) return 'Enter the width and length of the sheet.';
+  var a = areaFt(p); if (a > 120 || a < 0.1) return 'That makes each sheet ' + areaText(a) + '. Check the size, and whether it is in inches or mm.';
+  if (!(num(p.qty) > 0)) return 'Enter how many sheets.';
+  return '';
+}
+// Prices: typed per sq ft, per m² or per sheet; the count sheet always gets the price of one sheet.
+var PRICE_BY = [['sqft', 'sq ft'], ['m2', 'm²'], ['sheet', 'sheet']];
+function priceBy() { return pref('panelPrice') || 'sqft'; }
+function perSheet(e) { var a = areaFt(e), b = priceBy(); return b === 'sqft' ? a : b === 'm2' ? a / SQFT_M2 : 1; }
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function catName(code) { var c = DATA.categories.filter(function (x) { return x.code === code; })[0]; return c ? c.name : ''; }
@@ -175,7 +221,7 @@ function shapeDefaults() {
   else if (f.shape === 'Coil') f.unit = 'pcs';
   else if (FLAT.indexOf(f.shape) >= 0) f.unit = 'sheets';
 }
-function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen', 'tag'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
+function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen', 'tag', 'pw', 'pl'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
 
 function render() {
   var app = document.getElementById('app');
@@ -194,7 +240,7 @@ function countView() {
   var f = S.form, h = '';
   if (S.last) {
     h += '<div class="msg done">' + (S.last.stock ? (S.last.tag ? 'Saved under tag' : 'Saved. Write on stack:') + '<span class="stock">' + esc(S.last.stock) + '</span><br>' : '<b>Saved.</b> ') +
-      esc([S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item].filter(String).join(' · ')) + '</div>';
+      esc((isPanel(S.last) ? [S.last.item, S.last.size, S.last.qty + ' sheets'] : [S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item]).filter(String).join(' · ')) + '</div>';
   }
   if (!S.editing) {
     h += '<div class="chips one" style="margin-top:4px">';
@@ -229,15 +275,17 @@ function countView() {
            '<div><label for="f_size">' + (f.shape === 'Wire' ? 'Type / roll size' : 'Size') + '</label><input id="f_size" value="' + esc(f.size) + '" placeholder="' + (f.shape === 'Wire' ? 'Galv, 1/4 mile roll' : '2x2 x 24 ft') + '"></div></div>';
     }
   } else {
-    h += '<label for="f_item">' + (S.cat === 'wip' || S.cat === 'finished' ? 'What is it?' : 'Item') + '</label><input id="f_item" value="' + esc(f.item) + '" placeholder="' +
+    var panel = isPanel(f);
+    if (!panel) h += '<label for="f_item">' + (S.cat === 'wip' || S.cat === 'finished' ? 'What is it?' : 'Item') + '</label><input id="f_item" value="' + esc(f.item) + '" placeholder="' +
       (S.cat === 'hardware' ? '1/2&quot; Huck bolt, hinge, decal' : S.cat === 'resale' ? 'Heat mat, flooring, plastic panel' : 'Crate side frames, welded gates') + '">';
     var picks = QUICK[S.cat] || [];
-    if (picks.length) h += '<div class="chips" style="margin-top:8px">' + picks.map(function (p) { return '<button class="chip' + (f.item === p ? ' on' : '') + '" data-pick="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>';
-    h += '<label for="f_size">Size / spec</label><input id="f_size" value="' + esc(f.size) + '" placeholder="' + (S.cat === 'hardware' ? '1/2-13 x 1-1/2, 3/8 Huck' : '') + '">';
+    if (picks.length) h += '<div class="chips" style="margin-top:8px">' + picks.map(function (p) { return '<button class="chip' + ((panel ? p === PANEL : f.item === p) ? ' on' : '') + '" data-pick="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>';
+    if (panel) h += panelView();
+    else h += '<label for="f_size">Size / spec</label><input id="f_size" value="' + esc(f.size) + '" placeholder="' + (S.cat === 'hardware' ? '1/2-13 x 1-1/2, 3/8 Huck' : '') + '">';
     if (S.cat === 'wip' || S.cat === 'finished') h += '<label for="f_job">Job / customer</label><input id="f_job" value="' + esc(f.job) + '">';
   }
-  var units = UNITS[S.cat] || ['ea'];
-  h += '<div class="row qrow"><div><label for="f_qty">' + (S.cat === 'steel' ? 'Pieces' : 'Qty') + '</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
+  var units = isPanel(f) ? ['sheets'] : UNITS[S.cat] || ['ea'];
+  h += '<div class="row qrow"><div><label for="f_qty">' + (S.cat === 'steel' ? 'Pieces' : isPanel(f) ? 'Sheets' : 'Qty') + '</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
        '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
     var flat = isCalc(f.shape), cw = flat ? calcWeight() : null;
@@ -265,7 +313,7 @@ function listView() {
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
   DATA.entries.forEach(function (e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
-    var sub = [e.supplier, e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var sub = [e.supplier, isPanel(e) ? '' : e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
@@ -289,12 +337,15 @@ function pricesView() {
   list.forEach(function (e) {
     var steel = e.cat === 'Steel', per = steel ? 'lb' : (e.unit || 'unit'), basis = steel ? e.weight : e.qty;
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
-    var sub = [e.supplier, e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
-    var v = parseFloat(e.value);
+    var sub = [e.supplier, isPanel(e) ? '' : e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var v = parseFloat(e.value), byArea = isPanel(e) && areaFt(e) > 0, shown = e.cost;
+    if (byArea) { per = PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1]; if (!noCost(e)) shown = trimNum(num(e.cost) / perSheet(e), 3); }
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
-      '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(e.cost) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
+      '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(shown) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
       '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span><button class="ghost" data-savecost="' + esc(e.id) + '">Save</button></div>' +
+      (byArea ? '<div class="chips one" style="margin-top:8px">' + PRICE_BY.map(function (b) { return '<button class="chip' + (priceBy() === b[0] ? ' on' : '') + '" data-priceby="' + b[0] + '">per ' + b[1] + '</button>'; }).join('') + '</div>' +
+        (noCost(e) ? '' : '<div class="hint">' + money(e.cost) + ' a sheet, ' + money(num(e.cost) / areaFt(e)) + ' per sq ft, ' + money(num(e.cost) / areaFt(e) * SQFT_M2) + ' per m²</div>') : '') +
       (S.noteId === e.id ? noteBox(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">' + (e.notes ? 'Change note' : 'Add note') + '</button></div>') +
       (basis === '' || basis == null ? '<div class="hint">No ' + (steel ? 'weight' : 'quantity') + ' on this line, so it has no value yet.</div>' : '') + '</div>';
   });
@@ -304,6 +355,8 @@ function pricesView() {
 function saveCost(id, btn) {
   var inp = document.querySelector('[data-cost="' + id + '"]');
   var val = inp ? inp.value.replace(/[$,\s]/g, '') : '';
+  var line = DATA.entries.filter(function (e) { return e.id === id; })[0];
+  if (isPanel(line) && areaFt(line) && val !== '' && /^\d*\.?\d+$|^\d+\.$/.test(val)) val = trimNum(num(val) * perSheet(line), 4);
   btn.disabled = true; btn.textContent = 'Saving…';
   google.script.run.withSuccessHandler(function (res) {
     DATA.entries = DATA.entries.map(function (e) { return e.id === res.entry.id ? res.entry : e; }); render();
@@ -733,11 +786,21 @@ function wire() {
   ['shape', 'grade', 'unit'].forEach(function (k) {
     document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k === 'shape') shapeDefaults(); if (k !== 'unit') S.form.weightManual = false; render(); }; });
   });
-  document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { keep(); S.form.item = b.getAttribute('data-pick'); render(); }; });
+  document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
+    keep(); var f = S.form, was = isPanel(f); f.item = b.getAttribute('data-pick');
+    if (f.item === PANEL) { if (!was) { f.shape = PANEL; f.unit = 'sheets'; f.grade = f.gauge = f.size = ''; } }
+    else if (was) S.form = { item: f.item, loc: f.loc, qty: f.qty, notes: f.notes };
+    render(); }; });
+  document.querySelectorAll('[data-pthk]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-pthk'); if (S.form.gauge !== '2"') S.form.grade = ''; render(); }; });
+  document.querySelectorAll('[data-ptype]').forEach(function (b) { b.onclick = function () { keep(); S.form.grade = b.getAttribute('data-ptype'); render(); }; });
+  document.querySelectorAll('[data-pu]').forEach(function (b) { b.onclick = function () { keep(); setPanelUnit(b.getAttribute('data-pu')); render(); }; });
+  document.querySelectorAll('[data-psize]').forEach(function (b) { b.onclick = function () { keep(); var z = PANEL_SIZES[+b.getAttribute('data-psize')], mm = panelUnit() === 'mm';
+    S.form.pw = mm ? String(z[0]) : trimNum(z[0] / 25.4, 2); S.form.pl = mm ? String(z[1]) : trimNum(z[1] / 25.4, 2); render(); }; });
+  document.querySelectorAll('[data-priceby]').forEach(function (b) { b.onclick = function () { pref('panelPrice', b.getAttribute('data-priceby')); render(); }; });
   document.querySelectorAll('[data-thk]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-thk'); S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
-  ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
+  ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen', 'f_pw', 'f_pl'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
@@ -760,6 +823,7 @@ function wire() {
 
 function liveCalc() {
   keep();
+  var ph = document.getElementById('panelHint'); if (ph) ph.textContent = panelHint();
   var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText();
   if (S.cat !== 'steel' || !isCalc(S.form.shape) || S.form.weightManual) return;
   var cw = calcWeight(), we = document.getElementById('f_weight'), hint = document.getElementById('calcHint');
@@ -784,6 +848,12 @@ function payload() {
   if (S.cat === 'steel' && f.shape === 'Coil') { var cft = coilFeet(); o.thk = parseThk(f.gauge, f.grade) || ''; o.w = f.w || ''; o.l = cft ? cft * 12 : ''; o.size = f.w ? f.w + ' in wide' : f.size; }
   if (S.cat === 'steel' && isCalc(f.shape) && !(num(o.weight) > 0)) { var aw = calcWeight(); if (aw) o.weight = aw.lb; }
   if (S.cat === 'steel') { o.tag = f.tag || ''; o.heat = f.heat || ''; o.supplier = f.supplier || ''; o.photo = f.photo || ''; }
+  if (S.cat !== 'steel' && isPanel(f)) {
+    var pt = PANEL_THK.filter(function (t) { return t[0] === f.gauge; })[0], pw = panelIn(f.pw), pl = panelIn(f.pl);
+    o.item = PANEL + ' ' + (f.gauge || '') + (f.grade ? ' ' + f.grade : ''); o.shape = PANEL; o.unit = 'sheets'; o.weight = '';
+    o.size = trimNum(num(f.pw) || 0, 2) + ' x ' + trimNum(num(f.pl) || 0, 2) + ' ' + panelUnit();
+    o.thk = pt ? pt[1] : ''; o.w = pw > 0 ? trimNum(pw, 4) : ''; o.l = pl > 0 ? trimNum(pl, 4) : '';
+  }
   return o;
 }
 
@@ -796,6 +866,16 @@ function save() {
     S.err = 'Enter the weight in pounds. Steel with no weight would count as $0.'; render();
     var wb = document.getElementById('f_weight'); if (wb) wb.focus(); return;
   }
+  var reprice = null;
+  if (isPanel(p)) {
+    var pe = panelError(p); if (pe) { S.err = pe; render(); return; }
+    // The count sheet holds the price of one sheet, so a new size needs a new price to keep the same $ per sq ft.
+    var was = S.editing, oldA = was ? areaFt(was) : 0;
+    if (was && !noCost(was) && oldA && Math.abs(oldA - areaFt(p)) > 0.0005) {
+      if (!DATA.user.admin) { S.err = 'This line already has a price, so the size is locked. Ask Hank to change it.'; render(); return; }
+      reprice = trimNum(num(was.cost) / oldA * areaFt(p), 4);
+    }
+  }
   S.busy = true; S.err = ''; render();
   var noStack = S.cat === 'steel' && !S.editing ? ' Do not write a number on the stack yet.' : '';
   var fail = function (m) { S.busy = false; S.err = m; render(); };
@@ -807,13 +887,17 @@ function save() {
     } else {
       DATA.entries.unshift(res.entry);
       S.last = res.entry; S.scanMsg = ''; S.photoNote = '';
-      S.form = { loc: S.form.loc, shape: S.cat === 'steel' ? S.form.shape : '', grade: S.cat === 'steel' ? S.form.grade : '', unit: S.form.unit };
+      if (isPanel(S.form)) S.form = { loc: S.form.loc, item: PANEL, shape: PANEL, gauge: S.form.gauge, grade: S.form.grade, unit: 'sheets', pu: S.form.pu };
+      else S.form = { loc: S.form.loc, shape: S.cat === 'steel' ? S.form.shape : '', grade: S.cat === 'steel' ? S.form.grade : '', unit: S.form.unit };
       window.scrollTo(0, 0);
     }
     DATA.totals = res.totals; render();
   };
   if (S.editing) { // changing a line twice is harmless
-    apiCall('updateEntry', [DATA.token, S.editing.id, p]).then(ok, function (e) { fail(e.message); });
+    apiCall('updateEntry', [DATA.token, S.editing.id, p]).then(function (res) {
+      if (reprice == null) { ok(res); return; }
+      apiCall('setCost', [DATA.token, S.editing.id, reprice]).then(ok, function () { fail('The size is saved, but the price is not updated yet. Press Save changes again.'); });
+    }, function (e) { fail(e.message); });
     return;
   }
   var lost = function () { fail('No answer, so this line may or may not be saved. When you have signal, press Save again. It will not be counted twice.' + noStack); };
@@ -843,6 +927,9 @@ function startEdit(id) {
   if (!e) return;
   S.editing = e; S.cat = catCode(e.cat); S.last = null; S.err = '';
   S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, dia: e.shape === 'Rod' ? e.thk : '', blen: e.shape === 'Rod' && e.l ? e.l / 12 : '', tag: e.tag, heat: e.heat, supplier: e.supplier, weightManual: true };
+  if (e.item === PANEL && !e.shape) S.form.shape = PANEL; // counted before panels had their own form
+  if (isPanel(S.form)) { var mm = / mm$/.test(e.size); S.form.pu = mm ? 'mm' : 'in'; S.form.unit = 'sheets';
+    S.form.pw = num(e.w) > 0 ? (mm ? trimNum(e.w * 25.4, 0) : trimNum(e.w, 2)) : ''; S.form.pl = num(e.l) > 0 ? (mm ? trimNum(e.l * 25.4, 0) : trimNum(e.l, 2)) : ''; }
   S.tab = 'count'; render(); window.scrollTo(0, 0);
 }
 
