@@ -132,8 +132,9 @@ var SHAPES = ['Sheet', 'Coil', 'Tube', 'Pipe', 'Rod', 'Angle', 'Channel', 'Wire'
 var GRADES = ['304 SS', '439 SS', '441 SS', '409 SS', 'A36', 'Grade 50', 'Other'];
 var DENSITY = { '304 SS': 0.289, '439 SS': 0.278, '441 SS': 0.279, '409 SS': 0.280, 'A36': 0.2836, 'Grade 50': 0.2836 };
 var FLAT = ['Sheet', 'Plate', 'Remnant / drop'];
+// 14 ga stainless is 0.075, set by Hank Dec 30 2026 (the usual chart says 0.0781).
 // Sheet gauges in inches: stainless gauge and carbon (manufacturers' standard) gauge are different.
-var GAUGE_SS = { 7: 0.1875, 10: 0.1406, 11: 0.1250, 12: 0.1094, 14: 0.0781, 16: 0.0625, 18: 0.0500, 20: 0.0375 };
+var GAUGE_SS = { 7: 0.1875, 10: 0.1406, 11: 0.1250, 12: 0.1094, 14: 0.075, 16: 0.0625, 18: 0.0500, 20: 0.0375 };
 var GAUGE_CS = { 7: 0.1793, 10: 0.1345, 11: 0.1196, 12: 0.1046, 14: 0.0747, 16: 0.0598, 18: 0.0478, 20: 0.0359 };
 function isSS(g) { return /SS$/.test(g || ''); }
 function gaugeTable(g) { return isSS(g) ? GAUGE_SS : GAUGE_CS; }
