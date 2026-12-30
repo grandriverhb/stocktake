@@ -322,6 +322,75 @@ function listView() {
   return h;
 }
 
+// ---------- group prices: one price for every line of the same material ----------
+function groupKey(e) {
+  if (e.cat === 'Steel') { var g = String(e.gauge).trim(); if (/^\d*\.?\d+$/.test(g)) g = String(parseFloat(g)); return [e.cat, e.grade, e.shape, e.shape === 'Rod' ? e.size : g].join('|').toLowerCase(); }
+  return [e.cat, e.item, isPanel(e) ? '' : e.size, e.unit].join('|').toLowerCase();
+}
+function priceGroups(list) {
+  var by = {}, out = [];
+  list.forEach(function (e) {
+    var k = groupKey(e), g = by[k];
+    if (!g) { g = by[k] = { key: k, first: e, lines: [], amount: 0, value: 0, blank: 0, noBasis: 0 }; out.push(g); }
+    var n = num(e.cat === 'Steel' ? e.weight : e.qty);
+    g.lines.push(e); g.amount += n > 0 ? n : 0; if (!(n > 0)) g.noBasis++;
+    if (noCost(e)) g.blank++; else g.value += num(e.value) || 0;
+  });
+  return out.sort(function (a, b) { return a.key < b.key ? -1 : 1; });
+}
+function byArea(e) { return isPanel(e) && areaFt(e) > 0; }
+function shownPrice(e) { return noCost(e) ? '' : byArea(e) ? trimNum(num(e.cost) / perSheet(e), 3) : String(e.cost); }
+function lineCost(e, v) { return byArea(e) ? trimNum(num(v) * perSheet(e), 4) : trimNum(num(v), 4); }
+function areaChips() { return '<div class="chips one" style="margin-top:8px">' + PRICE_BY.map(function (b) { return '<button class="chip' + (priceBy() === b[0] ? ' on' : '') + '" data-priceby="' + b[0] + '">per ' + b[1] + '</button>'; }).join('') + '</div>'; }
+function groupsView(list) {
+  var gs = priceGroups(list);
+  return gs.map(function (g, i) {
+    var e = g.first, steel = e.cat === 'Steel', n = g.lines.length, prices = {};
+    g.lines.forEach(function (x) { if (!noCost(x)) prices[shownPrice(x)] = 1; });
+    var ps = Object.keys(prices), typed = (S.gtyped || {})[g.key], area = byArea(e);
+    var per = steel ? 'lb' : area ? PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1] : (e.unit || 'unit');
+    var title = steel ? [e.grade, e.shape === 'Rod' ? e.size : e.gauge, e.shape].filter(String).join(' · ') : [e.item, isPanel(e) ? '' : e.size].filter(String).join(' · ');
+    var busy = S.gbusy === g.key, dis = S.gbusy ? ' disabled' : '';
+    return '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (g.blank < n ? money(g.value) : '—') + '</span></div>' +
+      '<div class="sub">' + n + (n === 1 ? ' line' : ' lines') + ' · ' + Number(trimNum(g.amount, 1)).toLocaleString('en-US') + ' ' + esc(steel ? 'lb' : e.unit) + (g.blank ? ' · ' + g.blank + ' with no price' : '') + '</div>' +
+      '<div class="acts" style="align-items:center"><span>$</span><input data-gprice="' + i + '" data-gkey="' + esc(g.key) + '" inputmode="decimal" value="' + esc(typed != null ? typed : ps.length === 1 ? ps[0] : '') + '" placeholder="' + (ps.length > 1 ? 'different prices' : '0.00') + '" style="flex:1;min-height:42px"' + dis + '>' +
+      '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span></div>' + (area ? areaChips() : '') +
+      '<div class="acts">' + (busy ? '<button class="ghost" disabled id="gprog">' + esc(S.gprog || 'Saving…') + '</button>' :
+        g.blank && g.blank < n ? '<button class="ghost" data-gsave="' + i + '" data-gmode="blank"' + dis + '>Fill the ' + g.blank + ' with no price</button><button class="ghost" data-gsave="' + i + '" data-gmode="all"' + dis + '>Change all ' + n + '</button>' :
+        '<button class="ghost" data-gsave="' + i + '" data-gmode="all"' + dis + '>' + (g.blank ? 'Save for ' : 'Change ') + (n === 1 ? 'this line' : 'all ' + n) + '</button>') + '</div>' +
+      (g.noBasis ? '<div class="hint">' + g.noBasis + ' with no ' + (steel ? 'weight' : 'quantity') + ', so no value yet.</div>' : '') +
+      (S.gmsg && S.gmsg.key === g.key ? '<div class="msg ' + (S.gmsg.bad ? 'err' : 'done') + '">' + esc(S.gmsg.text) + '</div>' : '') + '</div>';
+  }).join('');
+}
+function saveGroup(btn) {
+  if (S.gbusy) return;
+  var inp = document.querySelector('[data-gprice="' + btn.getAttribute('data-gsave') + '"]'), key = inp.getAttribute('data-gkey'), mode = btn.getAttribute('data-gmode');
+  var v = inp.value.replace(/[$,\s]/g, ''), say = function (t, bad) { S.gmsg = { key: key, text: t, bad: bad }; };
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(v) || !(num(v) > 0)) { say('Type the price first.', true); render(); return; }
+  var todo = function (entries) { return entries.filter(function (e) { return groupKey(e) === key && (noCost(e) || (mode === 'all' && Math.abs(num(e.cost) - num(lineCost(e, v))) > 0.00005)); }); };
+  var over = todo(DATA.entries).filter(function (e) { return !noCost(e); }).length;
+  if (over && btn.getAttribute('data-sure') !== v) { btn.setAttribute('data-sure', v); btn.textContent = 'Tap again: replaces ' + over + (over === 1 ? ' price' : ' prices'); return; }
+  grabTyped(); S.gbusy = key; S.gmsg = null; S.gprog = 'Saving…'; S.gtyped = S.gtyped || {}; S.gtyped[key] = v; render();
+  var end = function (t, bad) { S.gbusy = null; if (!bad) delete S.gtyped[key]; say(t, bad); if (S.tab === 'prices') { grabTyped(); render(); } };
+  // Look at the sheet first, so stacks counted a minute ago get the price too.
+  apiCall('refresh', [DATA.token]).then(function (res) {
+    DATA.entries = res.entries; DATA.totals = res.totals;
+    var list = todo(res.entries), done = 0;
+    var next = function () {
+      if (done >= list.length) { end(list.length ? 'Saved on ' + list.length + (list.length === 1 ? ' line.' : ' lines.') : 'These lines already had that price.'); return; }
+      S.gprog = 'Saving ' + (done + 1) + ' of ' + list.length + '… keep this open'; var p = document.getElementById('gprog'); if (p) p.textContent = S.gprog;
+      apiCall('setCost', [DATA.token, list[done].id, lineCost(list[done], v)]).then(function (r) {
+        DATA.entries = DATA.entries.map(function (e) { return e.id === r.entry.id ? r.entry : e; }); done++; next();
+      }, function (e) {
+        if (e.answered && /gone/.test(e.message)) { list.splice(done, 1); next(); return; }
+        end('Saved ' + done + ' of ' + list.length + ', then it stopped: ' + (e.answered ? e.message : 'no connection.') + ' Press Save again to finish the rest.', true);
+      });
+    };
+    next();
+  }, function () { end('No connection, nothing saved. Try again.', true); });
+}
+function grabTyped() { document.querySelectorAll('[data-gprice]').forEach(function (i) { if (i.value !== i.defaultValue) { S.gtyped = S.gtyped || {}; S.gtyped[i.getAttribute('data-gkey')] = i.value; } }); }
+
 function money(n) { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function noCost(e) { return e.cost === '' || e.cost == null; }
 function pricesView() {
@@ -330,21 +399,28 @@ function pricesView() {
   var pf = S.pf || '';
   var list = DATA.entries.filter(function (e) { return !pf || (pf === 'none' ? noCost(e) : e.cat === pf); });
   var h = '<div class="tot"><div>Total value<b>' + money(tot) + '</b></div><div>No price yet<b>' + missing + '</b></div></div>';
-  h += '<div class="chips">' + [['', 'All'], ['none', 'No price'], ['Steel', 'Steel'], ['Hardware & parts', 'Hardware'], ['Resale goods', 'Resale'], ['Work in progress', 'WIP'], ['Finished goods', 'Finished']].map(function (p) {
+  var counted = Object.keys(DATA.totals || {}).reduce(function (a, k) { return a + (DATA.totals[k] || 0); }, 0);
+  if (counted > DATA.entries.length) h += '<div class="msg err">Showing the newest ' + DATA.entries.length + ' of ' + counted + ' lines, so this total is too low. The Google Sheet has them all.</div>';
+  h += '<div class="chips one">' + [['', 'By material'], ['lines', 'Line by line']].map(function (p) { return '<button class="chip' + ((S.pmode || '') === p[0] ? ' on' : '') + '" data-pmode="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>';
+  h += '<div class="chips" style="margin-top:8px">' + [['', 'All'], ['none', 'No price'], ['Steel', 'Steel'], ['Hardware & parts', 'Hardware'], ['Resale goods', 'Resale'], ['Work in progress', 'WIP'], ['Finished goods', 'Finished']].map(function (p) {
     return '<button class="chip' + (pf === p[0] ? ' on' : '') + '" data-pf="' + esc(p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div>';
   h += '<div style="margin:8px 0"><button class="ghost" id="reload">Refresh</button></div>';
   if (!list.length) h += '<div class="msg">Nothing here.</div>';
+  if (!S.pmode) { // a group always shows all its lines, even under the No price filter
+    var ks = {}; list.forEach(function (e) { ks[groupKey(e)] = 1; });
+    return h + groupsView(DATA.entries.filter(function (e) { return ks[groupKey(e)]; }));
+  }
   list.forEach(function (e) {
     var steel = e.cat === 'Steel', per = steel ? 'lb' : (e.unit || 'unit'), basis = steel ? e.weight : e.qty;
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
     var sub = [e.supplier, isPanel(e) ? '' : e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
-    var v = parseFloat(e.value), byArea = isPanel(e) && areaFt(e) > 0, shown = e.cost;
-    if (byArea) { per = PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1]; if (!noCost(e)) shown = trimNum(num(e.cost) / perSheet(e), 3); }
+    var v = parseFloat(e.value), area = byArea(e), shown = shownPrice(e);
+    if (area) per = PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1];
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
       '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(shown) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
       '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span><button class="ghost" data-savecost="' + esc(e.id) + '">Save</button></div>' +
-      (byArea ? '<div class="chips one" style="margin-top:8px">' + PRICE_BY.map(function (b) { return '<button class="chip' + (priceBy() === b[0] ? ' on' : '') + '" data-priceby="' + b[0] + '">per ' + b[1] + '</button>'; }).join('') + '</div>' +
+      (area ? areaChips() +
         (noCost(e) ? '' : '<div class="hint">' + money(e.cost) + ' a sheet, ' + money(num(e.cost) / areaFt(e)) + ' per sq ft, ' + money(num(e.cost) / areaFt(e) * SQFT_M2) + ' per m²</div>') : '') +
       (S.noteId === e.id ? noteBox(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">' + (e.notes ? 'Change note' : 'Add note') + '</button></div>') +
       (basis === '' || basis == null ? '<div class="hint">No ' + (steel ? 'weight' : 'quantity') + ' on this line, so it has no value yet.</div>' : '') + '</div>';
@@ -796,7 +872,7 @@ function wire() {
   document.querySelectorAll('[data-pu]').forEach(function (b) { b.onclick = function () { keep(); setPanelUnit(b.getAttribute('data-pu')); render(); }; });
   document.querySelectorAll('[data-psize]').forEach(function (b) { b.onclick = function () { keep(); var z = PANEL_SIZES[+b.getAttribute('data-psize')], mm = panelUnit() === 'mm';
     S.form.pw = mm ? String(z[0]) : trimNum(z[0] / 25.4, 2); S.form.pl = mm ? String(z[1]) : trimNum(z[1] / 25.4, 2); render(); }; });
-  document.querySelectorAll('[data-priceby]').forEach(function (b) { b.onclick = function () { pref('panelPrice', b.getAttribute('data-priceby')); render(); }; });
+  document.querySelectorAll('[data-priceby]').forEach(function (b) { b.onclick = function () { if (S.gbusy) return; S.gtyped = {}; pref('panelPrice', b.getAttribute('data-priceby')); render(); }; });
   document.querySelectorAll('[data-thk]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-thk'); S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
@@ -808,7 +884,9 @@ function wire() {
   var an = document.getElementById('addNote'); if (an) an.onclick = function () { keep(); S.showNote = true; render(); var n = document.getElementById('f_notes'); if (n) n.focus(); };
   var ce = document.getElementById('cancelEdit'); if (ce) ce.onclick = function () { S.editing = null; S.form = {}; S.tab = 'list'; render(); };
   var rl = document.getElementById('reload'); if (rl) rl.onclick = reload;
-  document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { S.pf = b.getAttribute('data-pf'); render(); }; });
+  document.querySelectorAll('[data-pmode]').forEach(function (b) { b.onclick = function () { grabTyped(); S.pmode = b.getAttribute('data-pmode'); render(); }; });
+  document.querySelectorAll('[data-gsave]').forEach(function (b) { b.onclick = function () { saveGroup(b); }; });
+  document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { grabTyped(); S.pf = b.getAttribute('data-pf'); render(); }; });
   document.querySelectorAll('[data-savecost]').forEach(function (b) { b.onclick = function () { saveCost(b.getAttribute('data-savecost'), b); }; });
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
   document.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { S.noteId = b.getAttribute('data-note'); S.noteErr = ''; S.useId = null; render(); var n = document.getElementById('noteTxt'); if (n) n.focus(); }; });
