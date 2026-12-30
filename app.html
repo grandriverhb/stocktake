@@ -140,12 +140,33 @@ function gaugeTable(g) { return isSS(g) ? GAUGE_SS : GAUGE_CS; }
 function parseThk(t, grade) {
   t = String(t || '').trim().toLowerCase();
   if (!t) return NaN;
-  var m = t.match(/^(\d+)\s*(ga|gauge|g)$/);
+  var m = t.match(/^([\d.]+)\s*mm$/); if (m) return Math.round(parseFloat(m[1]) / 25.4 * 10000) / 10000;
+  m = t.match(/^(\d+)\s*(ga|gauge|g)$/);
   if (m) return gaugeTable(grade)[parseInt(m[1], 10)] || NaN;
   m = t.match(/^(\d+)\s+(\d+)\/(\d+)/); if (m) return parseInt(m[1], 10) + parseInt(m[2], 10) / parseInt(m[3], 10);
   m = t.match(/^(\d+)\/(\d+)/); if (m) return parseInt(m[1], 10) / parseInt(m[2], 10);
   var n = parseFloat(t.replace(/[^0-9.]/g, ''));
   return isFinite(n) ? n : NaN;
+}
+// Gauge or 1/4" is only the name of a sheet. The real thickness comes from the tag or a caliper, and the weight uses it when it is filled in.
+function actThk(f) { var a = parseThk(f.act, ''); return a > 0 ? a : NaN; }
+function useThk(f) { return actThk(f) || parseThk(f.gauge, f.grade); }
+function actualBad(f) { var a = actThk(f), n = parseThk(f.gauge, f.grade); return String(f.act || '').trim() !== '' && (!(a > 0) || a > 4 || (n > 0 && Math.abs(a / n - 1) > 0.25)); }
+// The usual name for a measured thickness, so a 0.236 sheet is still listed and priced with the 1/4" ones.
+function thkName(t, grade) {
+  var best = '', off = 0.1, g = gaugeTable(grade), at = function (name, v) { var d = Math.abs(t / v - 1); if (d < off) { off = d; best = name; } };
+  Object.keys(g).forEach(function (k) { at(k + ' ga', g[k]); }); THICK.forEach(function (p) { at(p[1], +p[1]); });
+  return best || String(t);
+}
+function gaugeText(e) {
+  var n = parseThk(e.gauge, e.grade), a = num(e.thk);
+  return FLAT.indexOf(e.shape) >= 0 && a > 0 && n > 0 && Math.abs(a - n) > 0.0006 ? e.gauge + ' (actual ' + trimNum(a, 4) + ')' : e.gauge;
+}
+function thkHint() {
+  var f = S.form, n = parseThk(f.gauge, f.grade), a = actThk(f);
+  if (f.weightManual && num(f.weight) > 0) return 'Weight is from the tag or typed in, not worked out from the thickness.';
+  if (a > 0) return 'Weight is worked out with the actual ' + trimNum(a, 4) + ' in.';
+  return n > 0 ? 'Weight uses the chart: ' + f.gauge + ' = ' + trimNum(n, 4) + ' in. For the true weight, put the thickness from the tag or a caliper in Actual.' : 'Actual is the thickness on the tag, or measured with a caliper.';
 }
 function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : NaN; }
 function calcWeight() {
@@ -154,7 +175,7 @@ function calcWeight() {
     if (!rd || !(dia > 0) || !(len > 0) || !(rq > 0)) return null;
     return { lb: Math.round(Math.PI / 4 * dia * dia * len * rq * rd * 10) / 10, thk: dia };
   }
-  var f = S.form, d = DENSITY[f.grade], t = parseThk(f.gauge, f.grade), w = num(f.w), l = num(f.l), q = num(f.qty);
+  var f = S.form, d = DENSITY[f.grade], t = useThk(f), w = num(f.w), l = num(f.l), q = num(f.qty);
   if (!d || !(t > 0) || !(w > 0) || !(l > 0) || !(q > 0)) return null;
   return { lb: Math.round(t * w * l * q * d * 10) / 10, thk: t };
 }
@@ -221,7 +242,7 @@ function shapeDefaults() {
   else if (f.shape === 'Coil') f.unit = 'pcs';
   else if (FLAT.indexOf(f.shape) >= 0) f.unit = 'sheets';
 }
-function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen', 'tag', 'pw', 'pl'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
+function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'notes', 'w', 'l', 'dia', 'blen', 'tag', 'pw', 'pl', 'act'].forEach(function (k) { var el = document.getElementById('f_' + k); if (el) S.form[k] = el.value; }); }
 
 function render() {
   var app = document.getElementById('app');
@@ -258,10 +279,11 @@ function countView() {
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
       h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga"></div>' +
+           '<div><label for="f_act">Actual</label><input id="f_act" inputmode="decimal" value="' + esc(f.act) + '" placeholder="' + (parseThk(f.gauge, f.grade) > 0 ? trimNum(parseThk(f.gauge, f.grade), 4) : '.236') + '"></div>' +
            '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>' +
         '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') +
-          THICK.map(function (p) { return '<button class="chip' + (f.gauge === p[1] ? ' on' : '') + '" data-thk="' + p[1] + '">' + p[0] + '</button>'; }).join('') + '</div>';
+          THICK.map(function (p) { return '<button class="chip' + (f.gauge === p[1] ? ' on' : '') + '" data-thk="' + p[1] + '">' + p[0] + '</button>'; }).join('') + '</div><div class="hint" id="thkHint">' + esc(thkHint()) + '</div>';
     } else if (f.shape === 'Coil') {
       var gtc = gaugeTable(f.grade);
       h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="16 ga or .059"></div>' +
@@ -314,7 +336,7 @@ function listView() {
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
   DATA.entries.forEach(function (e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
-    var sub = [e.supplier, isPanel(e) ? '' : e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var sub = [e.supplier, isPanel(e) ? '' : gaugeText(e), e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
@@ -414,7 +436,7 @@ function pricesView() {
   list.forEach(function (e) {
     var steel = e.cat === 'Steel', per = steel ? 'lb' : (e.unit || 'unit'), basis = steel ? e.weight : e.qty;
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
-    var sub = [e.supplier, isPanel(e) ? '' : e.gauge, e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
+    var sub = [e.supplier, isPanel(e) ? '' : gaugeText(e), e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc].filter(function (x) { return String(x).trim(); }).join(' · ');
     var v = parseFloat(e.value), area = byArea(e), shown = shownPrice(e);
     if (area) per = PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1];
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
@@ -551,7 +573,10 @@ function mergeTagText(o) {
   if (o.grade && !f.grade) { f.grade = o.grade; got.push(o.grade); }
   if (o.coil) f.shape = 'Coil';
   else if (!f.shape && o.thk && o.w && o.l) f.shape = 'Sheet';
-  if (o.thk) { f.gauge = o.thk; got.push(o.thk + '" thick'); } else if (o.gauge && !f.gauge) { f.gauge = o.gauge; got.push(o.gauge); }
+  if (o.thk && FLAT.indexOf(f.shape || 'Sheet') >= 0) {
+    var tn = parseThk(f.gauge, f.grade); f.act = o.thk; if (!(Math.abs(o.thk / tn - 1) < 0.1)) f.gauge = thkName(+o.thk, f.grade);
+    got.push('actual ' + o.thk + '" (' + f.gauge + ')');
+  } else if (o.thk) { f.gauge = o.thk; got.push(o.thk + '" thick'); } else if (o.gauge && !f.gauge) { f.gauge = o.gauge; got.push(o.gauge); }
   if (o.w && !f.w) { f.w = o.w; got.push(o.w + '" wide'); }
   if (o.l && !f.l && f.shape !== 'Coil') { f.l = o.l; got.push(o.l + '" long'); }
   if (o.weight && !f.weight) { f.weight = o.weight; f.weightManual = true; got.push(o.weight + ' lb'); }
@@ -1031,8 +1056,8 @@ function wire() {
   document.querySelectorAll('[data-guess]').forEach(function (b) { b.onclick = function () { keep(); S.form.tag = b.getAttribute('data-guess'); S.guess = null; render(); }; });
   document.querySelectorAll('[data-ga]').forEach(function (b) { b.onclick = function () { keep(); S.form.gauge = b.getAttribute('data-ga') + ' ga'; S.form.weightManual = false; render(); }; });
   document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
-  ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen', 'f_pw', 'f_pl'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
-  var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
+  ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen', 'f_pw', 'f_pl', 'f_act'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
+  var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var th = document.getElementById('thkHint'); if (th) th.textContent = thkHint(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
   var bb = document.getElementById('bolBtn'); if (bb) bb.onclick = openBOL;
@@ -1057,6 +1082,7 @@ function wire() {
 function liveCalc() {
   keep();
   var ph = document.getElementById('panelHint'); if (ph) ph.textContent = panelHint();
+  var th = document.getElementById('thkHint'); if (th) th.textContent = thkHint();
   var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText();
   if (S.cat !== 'steel' || !isCalc(S.form.shape) || S.form.weightManual) return;
   var cw = calcWeight(), we = document.getElementById('f_weight'), hint = document.getElementById('calcHint');
@@ -1071,7 +1097,7 @@ function payload() {
   var o = { cat: S.cat, item: f.item, shape: f.shape, grade: f.grade, gauge: f.gauge,
     size: flat && f.w && f.l ? f.w + ' x ' + f.l + ' in' : f.size, qty: f.qty, unit: f.unit || units[0],
     weight: f.weight, loc: f.loc, job: f.job, notes: f.notes,
-    thk: cw ? cw.thk : (flat ? parseThk(f.gauge, f.grade) : ''), w: flat ? f.w : '', l: flat ? f.l : '' };
+    thk: cw ? cw.thk : (flat ? useThk(f) : ''), w: flat ? f.w : '', l: flat ? f.l : '' };
   if (S.cat === 'steel' && f.shape === 'Rod') {
     var dia = parseThk(f.dia, f.grade), L = num(f.blen), rw = calcWeight();
     o.gauge = ''; o.size = (f.dia || '?') + '" dia x ' + (f.blen || '?') + ' ft';
@@ -1095,6 +1121,7 @@ function save() {
   if (S.photoNote === 'Saving photo…') { keep(); S.err = 'One moment, the tag photo is still saving.'; render(); return; }
   var p = payload();
   if (S.cat === 'steel' && !p.shape) { S.err = 'Pick the shape (sheet, tube...).'; render(); return; }
+  if (S.cat === 'steel' && FLAT.indexOf(p.shape) >= 0 && actualBad(S.form)) { S.err = 'The actual thickness does not fit ' + (p.gauge || 'this sheet') + '. Type it in inches like .236, or in mm like 6 mm.'; render(); return; }
   if (S.cat === 'steel' && !(num(p.weight) > 0)) {
     S.err = 'Enter the weight in pounds. Steel with no weight would count as $0.'; render();
     var wb = document.getElementById('f_weight'); if (wb) wb.focus(); return;
@@ -1160,6 +1187,11 @@ function startEdit(id) {
   if (!e) return;
   S.editing = e; S.cat = catCode(e.cat); S.last = null; S.err = '';
   S.form = { item: e.item, shape: e.shape, grade: e.grade, gauge: e.gauge, size: e.size, qty: e.qty, unit: e.unit, weight: e.weight, loc: e.loc, job: e.job, notes: e.notes, w: e.w, l: e.l, dia: e.shape === 'Rod' ? e.thk : '', blen: e.shape === 'Rod' && e.l ? e.l / 12 : '', tag: e.tag, heat: e.heat, supplier: e.supplier, weightManual: true };
+  if (S.cat === 'steel' && FLAT.indexOf(e.shape) >= 0) {
+    var nom = parseThk(e.gauge, e.grade); if (num(e.thk) > 0 && !(Math.abs(num(e.thk) - nom) < 0.0006)) S.form.act = trimNum(num(e.thk), 4);
+    // A weight that was worked out follows the size and count again when they are changed. A tag or typed weight stays.
+    S.form.weightManual = false; var cw0 = calcWeight(); S.form.weightManual = !(cw0 && Math.abs(cw0.lb / num(e.weight) - 1) < 0.002);
+  }
   if (e.item === PANEL && !e.shape) S.form.shape = PANEL; // counted before panels had their own form
   if (isPanel(S.form)) { var mm = / mm$/.test(e.size); S.form.pu = mm ? 'mm' : 'in'; S.form.unit = 'sheets';
     S.form.pw = num(e.w) > 0 ? (mm ? trimNum(e.w * 25.4, 0) : trimNum(e.w, 2)) : ''; S.form.pl = num(e.l) > 0 ? (mm ? trimNum(e.l * 25.4, 0) : trimNum(e.l, 2)) : ''; }
