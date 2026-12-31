@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#1B1F25">
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F4F5F7;color:#14181D;font-size:17px}
@@ -45,26 +45,39 @@
   .hide{display:none}
 
 
-  /* DuroPen theme + header 2026-12-28 */
-  body{background:#ECEDEF}
-  header{height:58px;padding:0 14px;box-shadow:0 1px 3px rgba(0,0,0,.08);border-bottom:0}
-  header .brand{gap:12px;min-width:0}
-  header .brand img{height:42px;width:auto;display:block}
-  header .ttl{display:flex;flex-direction:column;justify-content:center;line-height:1.15;padding-left:12px;border-left:2px solid #BF2D00;min-width:0}
-  header .ttl b{font-size:17px;font-weight:700;letter-spacing:-.01em;color:#8B0000}
-  header .ttl small{font-size:11.5px;color:#062A65;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  header .who{font-size:13px;font-weight:600;color:#062A65;background:#EEF2F8;border:1px solid #C9D3E3;border-radius:14px;padding:4px 11px;white-space:nowrap}
-  .tabs{top:58px;background:#062A65}
-  .tabs button{background:rgba(255,255,255,.10);color:#DCE4F2}
-  .tabs button.on{background:#8B0000;color:#fff}
-  h2,label{color:#062A65}
-  .chip.on{border-color:#8B0000;background:#FBEBEA;color:#8B0000}
-  input:focus,textarea:focus{outline:none;border-color:#062A65;box-shadow:0 0 0 3px rgba(6,42,101,.12)}
-  .tagrow .sbtn .ghost{background:#062A65}
-  .big{background:#8B0000;box-shadow:0 4px 14px rgba(139,0,0,.3)}
-  .note{background:#FFF4EF;border-left-color:#BF2D00;color:#3B1A0E}
-  .tot b{color:#8B0000}
-  .stock{color:#8B0000}
+  /* Same look as DuroFlow, 2026-12-31: light page, white cards, dark bar with orange, green to save. */
+  :root{color-scheme:light}
+  body{background:#EEF0F2;color:#1A1E23;font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  header{height:52px;padding:0 14px;background:#fff;border-bottom:1px solid #DDE1E6}
+  header .brand{gap:11px;min-width:0}
+  .df{width:34px;height:34px;border-radius:9px;background:#F2A33A;color:#1B1F25;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none}
+  header .ttl{display:flex;flex-direction:column;line-height:1.2;min-width:0}header .ttl b{font-size:17px;font-weight:700}header .ttl small{font-size:12px;color:#59626D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .who{font-size:15px;font-weight:600;color:#1A1E23}
+  .tabs{background:#1B1F25;padding:5px 6px;top:52px}
+  .tabs button{background:none;color:#D5DAE0;font-size:15px;min-height:42px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:7px}.tabs svg{width:20px;height:20px;flex:none}
+  .tabs button.on{background:#343B45;color:#fff;box-shadow:inset 0 -3px 0 #F2A33A}
+  h2{color:#1A1E23;font-size:17px;text-transform:none;letter-spacing:0;font-weight:700}label{color:#59626D;font-size:14px}
+  .chips{gap:6px}.chip{min-height:38px;padding:0 9px;border-radius:9px;border:1px solid #BFC6CE;color:#1A1E23;box-shadow:0 1px 1px rgba(20,25,30,.05)}.chip.on{border:2px solid #F2A33A;background:#FFF3E0;color:#1A1E23;padding:0 8px}
+  .gauges{gap:5px}.gauges .chip,.gauges .chip.on{min-height:36px;padding:0 2px;font-size:14px}
+  .kind{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#DDE1E6;border-radius:11px;padding:4px;margin-top:10px}.kind button{min-height:42px;border:0;border-radius:8px;background:none;font-size:16px;font-weight:600;color:#3B4450}.kind button.on{background:#fff;color:#1A1E23;box-shadow:0 1px 3px rgba(20,25,30,.2)}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:8px}.tiles.three{grid-template-columns:repeat(3,1fr)}.tiles.two{grid-template-columns:repeat(2,1fr)}
+  .tiles button{min-height:54px;border-radius:11px;border:1px solid #DDE1E6;background:#fff;box-shadow:0 1px 3px rgba(20,25,30,.14);font-size:17px;font-weight:700;color:#1A1E23;padding:4px 2px;line-height:1.2}.tiles button small{display:block;font-size:13px;font-weight:400;color:#59626D}.tiles button.on{border:2px solid #F2A33A;background:#FFF3E0}
+  input,textarea{border-color:#8A93A0;border-radius:9px;color:#1A1E23}input:focus,textarea:focus{outline:3px solid #2B83C6;outline-offset:1px;border-color:#8A93A0}button:focus-visible{outline:3px solid #2B83C6;outline-offset:2px}
+  .ghost{border-color:#BFC6CE;border-radius:9px;box-shadow:0 1px 1px rgba(20,25,30,.05);color:#1A1E23}
+  .big{background:#1F7A4A;border-radius:12px;box-shadow:0 4px 14px rgba(20,25,30,.28)}
+  .card,.tot div{border:0;box-shadow:0 1px 3px rgba(20,25,30,.14)}.card .sub{color:#59626D}.tot{gap:9px}.tot div{color:#59626D;flex:1 1 90px}.tot b{color:#1A1E23;font-size:21px}
+  .stock{color:#1A1E23;font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}.done{background:#E3F5EA;border:1px solid #1F7A4A;color:#0F4A2B}.err{background:#FCE8E6;border:1px solid #B3261E;color:#7A1711}
+  .note{background:#FFF3E0;border-left:0;color:#5E3300;border-radius:8px;padding:8px 10px}.hint{font-size:13px;color:#59626D}.scanmsg,.coilft{color:#17633B}
+  .goes{font-size:14px;color:#17633B;font-weight:600;margin-top:7px}.goes.own{color:#0B5E8A}
+  .tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:7px;background:#E3F5EA;color:#17633B;margin-top:7px}.tag.own{background:#DDF1FB;color:#083F5C}
+  #bol .bolin{background:#EEF0F2}a{color:#8A4B00}
+  @media(min-width:900px){
+    header{margin-left:92px}.tabs{position:fixed;left:0;top:0;bottom:0;width:92px;flex-direction:column;padding:14px 7px;gap:4px;z-index:7}
+    .tabs button{flex:0 0 auto;flex-direction:column;font-size:13px;gap:4px;padding:9px 0 7px;font-weight:500}.tabs svg{width:24px;height:24px}.tabs button.on{box-shadow:inset 3px 0 0 #F2A33A}
+    main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big{left:116px;right:auto;width:720px}
+  }
+  .cats{flex-wrap:nowrap;gap:5px}.cats .chip,.cats .chip.on{padding:0 2px;font-size:14px;min-width:0}
+  .tiles.plates{grid-template-columns:repeat(7,1fr);gap:4px}.tiles.plates button{font-size:14px;min-height:50px;padding:2px 0}.tiles.plates button small{font-size:12px}.tiles.three button,.tiles.two button{min-height:44px;font-size:16px}
 </style>
 </head>
 <body>
@@ -236,6 +249,42 @@ function catName(code) { var c = DATA.categories.filter(function (x) { return x.
 function catCode(name) { var c = DATA.categories.filter(function (x) { return x.name === name; })[0]; return c ? c.code : ''; }
 function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
 function isCalc(shape) { return FLAT.indexOf(shape) >= 0 || shape === 'Rod'; }
+// ---------- DuroPen steel, or steel for custom jobs. The names are the ones DuroPen and DuroFlow use. ----------
+var DP_PLATES = [['18 ga', '0.048', 'data-ga="18"'], ['16 ga', '0.060', 'data-ga="16"'], ['14 ga', '0.075', 'data-ga="14"'], ['12 ga', '0.105', 'data-ga="12"'], ['10 ga', '0.135', 'data-ga="10"'], ['7 ga', '0.188', 'data-ga="7"'], ['1/4"', '0.25', 'data-thk="0.250"']];
+var DP_SHAPES = [['Sheet', 'Plate'], ['Coil', 'Tube coil'], ['Rod', 'Rod']];
+// Same rule as DuroFlow (StockCount.cs): by gauge first, then by the thickness that is close enough. '' = DuroPen doesn't use it.
+function dpPlate(gauge, thk) {
+  var g = String(gauge || '').trim().toLowerCase().match(/^(\d+)\s*ga/), hit = '', off = 9;
+  if (g) DP_PLATES.forEach(function (p) { if (p[0] === g[1] + ' ga') hit = p[1]; });
+  if (!hit && thk > 0) DP_PLATES.forEach(function (p) { var d = Math.abs(thk - p[1]); if (d < off) { off = d; hit = d <= +p[1] * 0.07 + 1e-9 ? p[1] : ''; } });
+  return hit;
+}
+function dpName(e) {
+  if (!isSS(e.grade)) return '';
+  if (FLAT.indexOf(e.shape) >= 0) { var p = dpPlate(e.gauge, num(e.thk) || parseThk(e.gauge, e.grade)); return p ? 'Plate - ' + p + 'in Thk' : ''; }
+  if (e.shape === 'Coil') return num(e.w) >= 3.6 && num(e.w) <= 4 ? 'Coil for 1.25 in tube' : '';
+  if (e.shape === 'Rod') { var d = num(e.thk); return Math.abs(d - 0.5) < 0.01 ? 'Rod - 0.5in Dia' : Math.abs(d - 0.75) < 0.01 ? 'Rod - 0.75in Dia' : ''; }
+  return '';
+}
+// The custom list opens by itself when what is filled in (or read off a tag) isn't DuroPen steel.
+function steelKind() {
+  var f = S.form, t = parseThk(f.gauge, f.grade), fits = (!f.shape || f.shape === 'Coil' || f.shape === 'Rod' || f.shape === 'Sheet' && (!(t > 0) || dpPlate(f.gauge, t))) && (!f.grade || isSS(f.grade));
+  return S.kind === 'custom' || !fits ? 'custom' : 'dp';
+}
+function setKind(k) {
+  var f = S.form; S.kind = k;
+  if (k !== 'dp' || steelKind() === 'dp') return;
+  if (!DP_SHAPES.some(function (x) { return x[0] === f.shape; })) f.shape = 'Sheet';
+  if (!isSS(f.grade)) f.grade = '';
+  if (steelKind() !== 'dp') f.gauge = f.act = '';
+  shapeDefaults();
+}
+function goesAs() {
+  var f = S.form; if (!f.shape || !f.grade || (f.shape === 'Rod' ? !f.dia : !f.gauge) || f.shape === 'Coil' && !f.w) return '';
+  var n = dpName({ shape: f.shape, grade: f.grade, gauge: f.gauge, w: f.w, thk: f.shape === 'Rod' ? parseThk(f.dia, f.grade) : useThk(f) });
+  return n ? '<div class="goes">DuroPen: ' + esc(n) + '</div>' : '<div class="goes own">Kept as its own item, for custom jobs</div>';
+}
+function kindTag(e) { if (e.cat !== 'Steel') return ''; var n = dpName(e); return '<span class="tag' + (n ? '' : ' own') + '">' + esc(n || 'Custom jobs') + '</span>'; }
 function shapeDefaults() {
   var f = S.form;
   if (f.shape === 'Rod') { f.unit = 'pcs'; if (!f.blen) f.blen = '12'; }
@@ -247,11 +296,11 @@ function keep() { ['item', 'gauge', 'size', 'qty', 'weight', 'loc', 'job', 'note
 
 function render() {
   var app = document.getElementById('app');
-  if (DATA.loading) { app.innerHTML = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span></header><main><div class="msg">Loading…</div></main>'; return; }
-  if (!DATA.ok) { var noCode = !TOKEN; app.innerHTML = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span></header><main><div class="msg err">' + (noCode ? 'Your personal code is missing. Open the link Hank sent you (it ends in ?t=...), then add that page to your home screen.' : 'This link is not valid. Open the link Hank sent you, or ask him for a new one.') + '</div></main>'; return; }
-  var h = '<header><span class="brand"><img src="logo.webp" alt="DuroPen"><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span><span class="who">' + esc(DATA.user.name) + '</span></header>' +
-    '<div class="tabs"><button data-tab="count" class="' + (S.tab === 'count' ? 'on' : '') + '">' + (S.editing ? 'Edit line' : 'Count') + '</button>' +
-    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '">' + (DATA.user.admin ? 'Lines' : 'My lines') + ' (' + DATA.entries.length + ')</button>' + (DATA.user.admin ? '<button data-tab="prices" class="' + (S.tab === 'prices' ? 'on' : '') + '">Prices</button>' : '') + '</div><main>';
+  if (DATA.loading) { app.innerHTML = '<header><span class="brand"><span class="df">DF</span><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span></header><main><div class="msg">Loading…</div></main>'; return; }
+  if (!DATA.ok) { var noCode = !TOKEN; app.innerHTML = '<header><span class="brand"><span class="df">DF</span><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span></header><main><div class="msg err">' + (noCode ? 'Your personal code is missing. Open the link Hank sent you (it ends in ?t=...), then add that page to your home screen.' : 'This link is not valid. Open the link Hank sent you, or ask him for a new one.') + '</div></main>'; return; }
+  var h = '<header><span class="brand"><span class="df">DF</span><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span><span class="who">' + esc(DATA.user.name) + '</span></header>' +
+    '<div class="tabs"><button data-tab="count" class="' + (S.tab === 'count' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 16h12M8 12h8M10 8h4"/></svg>' + (S.editing ? 'Edit line' : 'Count') + '</button>' +
+    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>' + (DATA.user.admin ? 'Lines' : 'My lines') + ' (' + DATA.entries.length + ')</button>' + (DATA.user.admin ? '<button data-tab="prices" class="' + (S.tab === 'prices' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16.500 7.500c-1-1.400-2.600-2-4.500-2-2.600 0-4.300 1.200-4.300 3.100 0 4.400 9 2 9 6.600 0 2-1.900 3.300-4.700 3.300-2.300 0-4.100-.8-4.900-2.300"/></svg>Prices</button>' : '') + '</div><main>';
   h += S.tab === 'count' ? countView() : S.tab === 'prices' ? pricesView() : listView();
   app.innerHTML = h + '</main>' + (S.bol ? bolView() : '');
   wire();
@@ -265,7 +314,7 @@ function countView() {
       esc((isPanel(S.last) ? [S.last.item, S.last.size, S.last.qty + ' sheets'] : [S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item]).filter(String).join(' · ')) + '</div>';
   }
   if (!S.editing) {
-    h += '<div class="chips one" style="margin-top:4px">';
+    h += '<div class="chips one cats" style="margin-top:4px">';
     DATA.categories.forEach(function (c) { h += '<button class="chip' + (S.cat === c.code ? ' on' : '') + '" data-cat="' + c.code + '">' + esc(SHORT[c.code] || c.name) + '</button>'; });
     h += '</div>';
   } else {
@@ -275,16 +324,21 @@ function countView() {
     h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + (f.supplier ? ' · ' + esc(f.supplier) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Photo tag</button><button class="ghost" id="bolBtn">BOL</button></div></div>' +
       (S.scanMsg || S.photoNote ? '<div class="hint scanmsg">' + esc([S.scanMsg, S.photoNote].filter(String).join(' — ')) + '</div>' : '') +
       (S.guess && S.guess.length && !String(f.tag || '').trim() ? '<div class="hint">Is this the tag number? Check it, then tap it:</div><div class="chips" style="margin-top:4px">' + S.guess.map(function (g) { return '<button class="chip" data-guess="' + esc(g) + '">' + esc(g) + '</button>'; }).join('') + '</div>' : '');
-    h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
-    h += '<div class="chips one" style="margin-top:6px">' + GRADES.map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    var dp = steelKind() === 'dp', thkNow = parseThk(f.gauge, f.grade);
+    h += '<div class="kind"><button data-kind="dp" class="' + (dp ? 'on' : '') + '" aria-pressed="' + dp + '">DuroPen</button><button data-kind="custom" class="' + (dp ? '' : 'on') + '" aria-pressed="' + !dp + '">Custom jobs</button></div>';
+    if (dp) h += '<div class="tiles three">' + DP_SHAPES.map(function (s) { return '<button class="' + (f.shape === s[0] ? 'on' : '') + '" data-shape="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>';
+    else h += '<div class="chips one" style="margin-top:8px">' + SHAPES.map(function (s) { return '<button class="chip' + (f.shape === s ? ' on' : '') + '" data-shape="' + esc(s) + '">' + esc(s === 'Remnant / drop' ? 'Remnant' : s) + '</button>'; }).join('') + '</div>';
+    h += '<div class="chips one" style="margin-top:8px">' + GRADES.filter(function (g) { return !dp || isSS(g); }).map(function (s) { return '<button class="chip' + (f.grade === s ? ' on' : '') + '" data-grade="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    if (dp && f.shape === 'Sheet') h += '<div class="tiles plates">' + DP_PLATES.map(function (p) { return '<button class="' + (dpPlate(f.gauge, thkNow) === p[1] ? 'on' : '') + '" ' + p[2] + '>' + esc(p[0]) + '<small>' + p[1] + '</small></button>'; }).join('') + '</div>';
+    if (dp && f.shape === 'Rod') h += '<div class="tiles two">' + ['1/2', '3/4'].map(function (d) { return '<button class="' + (Math.abs(parseThk(f.dia, f.grade) - parseThk(d, '')) < 0.001 ? 'on' : '') + '" data-dia="' + d + '">' + d + ' in</button>'; }).join('') + '</div>';
     if (FLAT.indexOf(f.shape) >= 0) {
       var gt = gaugeTable(f.grade);
       h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="14 ga"></div>' +
            '<div><label for="f_act">Actual</label><input id="f_act" inputmode="decimal" value="' + esc(f.act) + '" placeholder="' + (parseThk(f.gauge, f.grade) > 0 ? trimNum(parseThk(f.gauge, f.grade), 4) : '.236') + '"></div>' +
            '<div><label for="f_w">Width (in)</label><input id="f_w" inputmode="decimal" value="' + esc(f.w) + '" placeholder="60"></div>' +
            '<div><label for="f_l">Length (in)</label><input id="f_l" inputmode="decimal" value="' + esc(f.l) + '" placeholder="120"></div></div>' +
-        '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') +
-          THICK.map(function (p) { return '<button class="chip' + (f.gauge === p[1] ? ' on' : '') + '" data-thk="' + p[1] + '">' + p[0] + '</button>'; }).join('') + '</div><div class="hint" id="thkHint">' + esc(thkHint()) + '</div>';
+        (dp ? '' : '<div class="chips gauges" style="margin-top:6px">' + Object.keys(gt).map(function (g) { return '<button class="chip' + (f.gauge === g + ' ga' ? ' on' : '') + '" data-ga="' + g + '">' + g + ' ga</button>'; }).join('') +
+          THICK.map(function (p) { return '<button class="chip' + (f.gauge === p[1] ? ' on' : '') + '" data-thk="' + p[1] + '">' + p[0] + '</button>'; }).join('') + '</div>') + '<div class="hint" id="thkHint">' + esc(thkHint()) + '</div>';
     } else if (f.shape === 'Coil') {
       var gtc = gaugeTable(f.grade);
       h += '<div class="row"><div><label for="f_gauge">Thickness</label><input id="f_gauge" value="' + esc(f.gauge) + '" placeholder="16 ga or .059"></div>' +
@@ -321,6 +375,7 @@ function countView() {
     h += '<div class="row wrow"><div>' + wHtml + '</div><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div>' +
       (f.notes || S.showNote ? '' : '<div class="nbtn"><button class="ghost" id="addNote">+ Note</button></div>') + '</div>';
     if (f.notes || S.showNote) h += noteIn;
+    h += '<div id="goes">' + goesAs() + '</div>';
     if (f.shape === 'Coil') h += '<div class="coilft" id="coilFt">' + esc(coilFtText()) + '</div>';
   } else {
     h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div><div>' + noteIn + '</div></div>';
@@ -335,15 +390,16 @@ function listView() {
   DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
   h += '</div>' + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
-  DATA.entries.forEach(function (e) {
+  var lf = S.lf || ''; h += '<div class="chips one" style="margin-bottom:10px">' + [['', 'Everything'], ['dp', 'DuroPen steel'], ['own', 'Custom jobs']].map(function (p) { return '<button class="chip' + (lf === p[0] ? ' on' : '') + '" data-lf="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div><div class="cards">';
+  DATA.entries.filter(function (e) { return !lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e); }).forEach(function (e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
     var sub = [e.supplier, isPanel(e) ? '' : gaugeText(e), e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
-      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + kindTag(e) + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
       (S.noteId === e.id ? noteBox(e) : S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
   });
-  return h;
+  return h + '</div>';
 }
 
 // ---------- group prices: one price for every line of the same material ----------
@@ -376,7 +432,7 @@ function groupsView(list) {
     var title = steel ? [e.grade, e.shape === 'Rod' ? e.size : e.gauge, e.shape].filter(String).join(' · ') : [e.item, isPanel(e) ? '' : e.size].filter(String).join(' · ');
     var busy = S.gbusy === g.key, dis = S.gbusy ? ' disabled' : '';
     return '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (g.blank < n ? money(g.value) : '—') + '</span></div>' +
-      '<div class="sub">' + n + (n === 1 ? ' line' : ' lines') + ' · ' + Number(trimNum(g.amount, 1)).toLocaleString('en-US') + ' ' + esc(steel ? 'lb' : e.unit) + (g.blank ? ' · ' + g.blank + ' with no price' : '') + '</div>' +
+      '<div class="sub">' + n + (n === 1 ? ' line' : ' lines') + ' · ' + Number(trimNum(g.amount, 1)).toLocaleString('en-US') + ' ' + esc(steel ? 'lb' : e.unit) + (g.blank ? ' · ' + g.blank + ' with no price' : '') + '</div>' + kindTag(e) +
       '<div class="acts" style="align-items:center"><span>$</span><input data-gprice="' + i + '" data-gkey="' + esc(g.key) + '" inputmode="decimal" value="' + esc(typed != null ? typed : ps.length === 1 ? ps[0] : '') + '" placeholder="' + (ps.length > 1 ? 'different prices' : '0.00') + '" style="flex:1;min-height:42px"' + dis + '>' +
       '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span></div>' + (area ? areaChips() : '') +
       '<div class="acts">' + (busy ? '<button class="ghost" disabled id="gprog">' + esc(S.gprog || 'Saving…') + '</button>' :
@@ -432,7 +488,7 @@ function pricesView() {
   if (!list.length) h += '<div class="msg">Nothing here.</div>';
   if (!S.pmode) { // a group always shows all its lines, even under the No price filter
     var ks = {}; list.forEach(function (e) { ks[groupKey(e)] = 1; });
-    return h + groupsView(DATA.entries.filter(function (e) { return ks[groupKey(e)]; }));
+    return h + '<div class="cards">' + groupsView(DATA.entries.filter(function (e) { return ks[groupKey(e)]; })) + '</div>';
   }
   list.forEach(function (e) {
     var steel = e.cat === 'Steel', per = steel ? 'lb' : (e.unit || 'unit'), basis = steel ? e.weight : e.qty;
@@ -441,7 +497,7 @@ function pricesView() {
     var v = parseFloat(e.value), area = byArea(e), shown = shownPrice(e);
     if (area) per = PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1];
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
-      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + noteLine(e) +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + kindTag(e) + noteLine(e) +
       '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(shown) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
       '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span><button class="ghost" data-savecost="' + esc(e.id) + '">Save</button></div>' +
       (area ? areaChips() +
@@ -1042,6 +1098,9 @@ function wire() {
   ['shape', 'grade', 'unit'].forEach(function (k) {
     document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k === 'shape') shapeDefaults(); if (k !== 'unit') S.form.weightManual = false; render(); }; });
   });
+  document.querySelectorAll('[data-kind]').forEach(function (b) { b.onclick = function () { keep(); setKind(b.getAttribute('data-kind')); render(); }; });
+  document.querySelectorAll('[data-dia]').forEach(function (b) { b.onclick = function () { keep(); S.form.dia = b.getAttribute('data-dia'); S.form.weightManual = false; render(); }; });
+  document.querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { S.lf = b.getAttribute('data-lf'); render(); }; });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
     keep(); var f = S.form, was = isPanel(f); f.item = b.getAttribute('data-pick');
     if (f.item === PANEL) { if (!was) { f.shape = PANEL; f.unit = 'sheets'; f.grade = f.gauge = f.size = ''; } }
@@ -1082,6 +1141,7 @@ function wire() {
 
 function liveCalc() {
   keep();
+  var ga = document.getElementById('goes'); if (ga) ga.innerHTML = goesAs();
   var ph = document.getElementById('panelHint'); if (ph) ph.textContent = panelHint();
   var th = document.getElementById('thkHint'); if (th) th.textContent = thkHint();
   var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText();
