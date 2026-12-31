@@ -76,6 +76,7 @@
     .tabs button{flex:0 0 auto;flex-direction:column;font-size:13px;gap:4px;padding:9px 0 7px;font-weight:500}.tabs svg{width:24px;height:24px}.tabs button.on{box-shadow:inset 3px 0 0 #F2A33A}
     main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big{left:116px;right:auto;width:720px}
   }
+  .upd{position:fixed;left:12px;right:12px;top:8px;z-index:30;min-height:48px;border:0;border-radius:10px;background:#1B1F25;color:#fff;font-size:16px;font-weight:600}
   .find{position:relative;margin:10px 0}.find input{min-height:52px;font-size:19px;padding-right:52px}.find button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:22px;color:#59626D}
   .tiles.ga button.none{color:#8A93A0;box-shadow:none}.tiles.ga{margin-bottom:12px}.inv>.note{margin:0 0 12px}.inv .card h3{margin:0 0 4px;font-size:17px}.inv .ln{border-top:1px solid #DDE1E6;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;display:grid;grid-template-columns:1fr auto auto;gap:2px 14px;align-items:baseline;text-align:left;font-size:16px;color:#1A1E23;padding:11px 0;min-height:46px}.inv .ln b{font-variant-numeric:tabular-nums}.inv .ln span:last-child{color:#59626D;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
   .inv .st{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:6px 0 6px 12px;border-left:3px solid #F2A33A;margin-bottom:4px}.inv .st b{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
@@ -95,14 +96,16 @@ try { if (TOKEN) localStorage.setItem('ccm_st_t', TOKEN); else TOKEN = localStor
 var SAVE_WAIT = 45000;
 function apiCall(fn, args) {
   var opt = { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' }, timer;
-  if (window.AbortController && (fn === 'saveEntry' || fn === 'saveMany' || fn === 'refresh')) {
+  if (window.AbortController) { // every call gives up in the end, so no button stays locked
     var ac = new AbortController(); opt.signal = ac.signal;
     timer = setTimeout(function () { ac.abort(); }, fn === 'saveMany' ? SAVE_WAIT * 4 : SAVE_WAIT);
   }
   return fetch(APP_URL, opt)
     .then(function (r) { if (!r.ok) throw new Error('No connection. Try again.'); return r.json(); })
     .then(function (j) { if (!j.ok) { var e = new Error(j.error || 'Something went wrong.'); e.answered = true; throw e; } return j.result; })
-    .then(function (x) { clearTimeout(timer); return x; }, function (e) { clearTimeout(timer); throw e; });
+    .then(function (x) { clearTimeout(timer); return x; }, function (e) { clearTimeout(timer);
+      if (e && e.answered) throw e; if (fn === 'saveEntry' || fn === 'saveMany') throw e;
+      throw new Error(fn === 'useSome' || fn === 'markUsed' ? 'No answer. Tap Refresh to see if it went through before you try again.' : 'No answer. Check the Wi-Fi and try again.'); });
 }
 
 // ---------- never save the same line twice ----------
@@ -388,10 +391,11 @@ function countView() {
   return h;
 }
 
-function listView() {
-  if (S.q) return findBox() + '<div class="cards" id="found">' + foundView() + '</div>';
-  if (S.inv) return findBox() + invSwitch() + '<div class="inv">' + invView() + '</div>';
-  var t = DATA.totals || {}, h = findBox() + invSwitch() + '<div class="tot">';
+function listView() { return findBox() + '<div id="under">' + underFind() + '</div>'; }
+function underFind() {
+  if (S.q) return '<div class="cards">' + foundView() + '</div>';
+  if (S.inv) return invSwitch() + '<div class="inv">' + invView() + '</div>';
+  var t = DATA.totals || {}, h = invSwitch() + '<div class="tot">';
   DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
   h += '</div>' + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
@@ -412,7 +416,7 @@ function mine(e) { return DATA.user.admin || e.by === DATA.user.name; }
 // Everybody's lines. Someone who isn't an admin gets the others' without prices, and can't change them.
 function pool() { return DATA.all ? DATA.entries.concat(DATA.all.filter(function (e) { return e.by !== DATA.user.name; })) : DATA.entries; }
 function onlyMine() { return DATA.user.admin || DATA.all ? '' : '<div class="msg note">This shows your own lines only.</div>'; }
-function findBox() { return '<div class="find"><input id="q" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" aria-label="Look up a stock number" placeholder="Look up a stock number" value="' + esc(S.q || '') + '">' + (S.q ? '<button id="qx" aria-label="Clear">✕</button>' : '') + '</div>'; }
+function findBox() { return '<div class="find"><input id="q" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" aria-label="Look up a stock number" placeholder="Look up a stock number" value="' + esc(S.q || '') + '">' + '<button id="qx" aria-label="Clear"' + (S.q ? '' : ' style="display:none"') + '>✕</button>' + '</div>'; }
 function invSwitch() { return '<div class="kind" style="margin:0 0 12px"><button class="' + (S.inv ? '' : 'on') + '" data-inv="">' + (DATA.user.admin ? 'All lines' : 'My lines') + '</button><button class="' + (S.inv ? 'on' : '') + '" data-inv="1">Stock by gauge</button></div>'; }
 function plain(x) { return String(x == null ? '' : x).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 // "12" finds L-0012 first, then any tag with 12 in it, then heat numbers, items and suppliers.
@@ -1158,9 +1162,8 @@ function wire() {
   });
   document.querySelectorAll('[data-kind]').forEach(function (b) { b.onclick = function () { keep(); setKind(b.getAttribute('data-kind')); render(); }; });
   document.querySelectorAll('[data-dia]').forEach(function (b) { b.onclick = function () { keep(); S.form.dia = b.getAttribute('data-dia'); S.form.weightManual = false; render(); }; });
-  var qi = document.getElementById('q'); if (qi) qi.oninput = function () { var had = !!S.q; S.q = qi.value.trim() ? qi.value : ''; var f = document.getElementById('found');
-    if (had && S.q && f) { f.innerHTML = foundView(); wireLines(); return; } render(); var n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
-  var qx = document.getElementById('qx'); if (qx) qx.onclick = function () { S.q = ''; render(); document.getElementById('q').focus(); };
+  var qi = document.getElementById('q'); if (qi) qi.oninput = function () { S.q = qi.value.trim() ? qi.value : ''; document.getElementById('qx').style.display = S.q ? '' : 'none'; document.getElementById('under').innerHTML = underFind(); wire(); };
+  var qx = document.getElementById('qx'); if (qx) qx.onclick = function () { qi.value = ''; qi.oninput(); qi.focus(); };
   document.querySelectorAll('[data-inv]').forEach(function (b) { b.onclick = function () { S.inv = !!b.getAttribute('data-inv'); render(); if (S.inv) reload(); }; });
   document.querySelectorAll('[data-invga]').forEach(function (b) { b.onclick = function () { S.ga = b.getAttribute('data-invga'); S.invOpen = ''; render(); }; });
   document.querySelectorAll('[data-invopen]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-invopen'); S.invOpen = S.invOpen === k ? '' : k; render(); }; });
@@ -1376,15 +1379,33 @@ function markUsed(id, btn) {
 }
 
 function reload() {
-  google.script.run.withSuccessHandler(function (res) { DATA.entries = res.entries; DATA.all = res.all; DATA.totals = res.totals; if (document.activeElement && document.activeElement.id === 'q') return; render(); })
-    .withFailureHandler(function () {}).refresh(DATA.token);
+  var say = function (t) { var b = document.getElementById('reload'); if (b) { b.textContent = t; b.disabled = t === 'Refreshing…'; } }; say('Refreshing…');
+  apiCall('refresh', [DATA.token]).then(function (res) {
+    DATA.entries = res.entries; DATA.all = res.all; DATA.totals = res.totals;
+    if (S.tab !== 'count' && !S.noteId && !S.useId && !S.gbusy && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render();
+    say('Refresh (up to date ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ')');
+  }, function () { say('No answer. Tap to try again'); });
 }
+
+// ---------- the newest version, without closing the app ----------
+var VERSION = '2026-12-31-2';
+function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !S.useId && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
+var looked = Date.now();
+function newer() {
+  if (document.hidden || Date.now() - looked < 60000) return; looked = Date.now();
+  fetch('app.html?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+    var m = t.match(/var VERSION = '([^']+)'/); if (!m || m[1] === VERSION) return; if (idle()) { location.reload(); return; }
+    if (!document.getElementById('upd')) { var b = document.createElement('button'); b.id = 'upd'; b.className = 'upd'; b.textContent = 'New version. Tap here when this line is saved.'; b.onclick = function () { location.reload(); }; document.body.appendChild(b); }
+  }, function () {});
+}
+document.addEventListener('visibilitychange', newer); setInterval(newer, 300000);
 
 render();
 if (!TOKEN) { DATA = { ok: false }; render(); }
 else apiCall('boot', [TOKEN]).then(function (d) { DATA = d; render(); }, function (e) {
   DATA = { ok: false }; render();
   document.getElementById('app').querySelector('.msg').textContent = 'Could not load: ' + e.message + ' Check your connection and reload.';
+  var again = document.createElement('button'); again.className = 'ghost'; again.textContent = 'Try again'; again.style.marginTop = '12px'; again.onclick = function () { location.reload(); }; document.querySelector('main').appendChild(again);
 });
 
 document.addEventListener('input', function (e) {
