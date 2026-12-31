@@ -385,11 +385,11 @@ function countView() {
     if (S.cat === 'wip' || S.cat === 'finished') h += '<label for="f_job">Job / customer</label><input id="f_job" value="' + esc(f.job) + '">';
   }
   var units = isPanel(f) ? ['sheets'] : UNITS[S.cat] || ['ea'];
-  h += '<div class="row qrow"><div><label for="f_qty">' + (S.cat === 'steel' ? 'Pieces' : isPanel(f) ? 'Sheets' : 'Qty') + '</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"></div>' +
+  h += '<div class="row qrow"><div><label for="f_qty">' + (S.cat === 'steel' ? 'Pieces' : isPanel(f) ? 'Sheets' : 'Qty') + '</label><input id="f_qty" inputmode="decimal" value="' + esc(f.qty) + '"' + waiting() + '></div>' +
        '<div><label>Unit</label><div class="chips one">' + units.map(function (u) { return '<button class="chip' + ((f.unit || units[0]) === u ? ' on' : '') + '" data-unit="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div></div>';
   if (S.cat === 'steel') {
     var flat = isCalc(f.shape), cw = flat ? calcWeight() : null;
-    var wHtml = '<label for="f_weight">Weight lb' + (flat ? ' (auto)' : '') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '">' +
+    var wHtml = '<label for="f_weight">Weight lb' + (flat ? ' (auto)' : '') + '</label><input id="f_weight" inputmode="decimal" value="' + esc(f.weightManual ? f.weight : (cw ? cw.lb : f.weight)) + '"' + waiting() + '>' +
       '<div class="hint" id="calcHint">' + (flat ? (cw ? 'Thickness ' + cw.thk.toFixed(4) + ' in × width × length × sheets × ' + f.grade + ' density.' : 'Enter material, thickness, width, length and quantity to calculate.') + ' You can type over it.' : 'Weight sets the steel\'s value. Estimate if you can\'t weigh it.') + '</div>';
   }
   var noteIn = '<label for="f_notes">Notes</label><input id="f_notes" value="' + esc(f.notes) + '">';
@@ -404,9 +404,10 @@ function countView() {
   }
   // Stands right above the Save button, which floats over the page and used to cover it. Tap it to put it away.
   if (S.err) h += '<div class="errgap"></div><div class="msg err up" id="errUp" role="alert">' + esc(S.err) + '</div>';
-  h += '<button class="cancel' + (cancelSure() ? ' sure' : '') + '" id="cancel"' + (S.busy ? ' disabled' : '') + '>' + cancelLabel() + '</button><button class="big two" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : saveLabel()) + '</button>';
+  h += '<button class="cancel' + (cancelSure() ? ' sure' : '') + '" id="cancel"' + (S.busy ? ' disabled' : '') + '>' + cancelLabel() + '</button><button class="big two" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : saveLabel()) + '</button><div class="hint" id="ver" style="text-align:center;margin-top:14px">Version ' + VERSION + '</div>';
   return h;
 }
+function waiting() { return S.cat === 'steel' && /[Rr]eading…|Reading the tag/.test(S.scanMsg || '') ? ' placeholder="reading…"' : ''; }
 function saveLabel() { return S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save'; }
 // Shows the stock number before saving, for sheet and coil alike: the tag's own number, or that the app will hand one out.
 function stockSays() {
@@ -698,9 +699,9 @@ function openScanner() {
 }
 // Plain-number S codes (serial no.) go first, so a tag no. with letters wins.
 function scanRank(x) { var m = String(x).match(/^[34]?S\s*(.+)$/i); if (!m) return 1; return /[A-Z]/i.test(m[1]) ? 3 : 0; }
-// How sure a barcode is the tag number. 4: S code with letters (S2T3617791). 3: no S, but a license plate (000248662787) or with letters (876287-C).
-// 2: S and plain numbers (S1568728). 1: bare numbers: the tag on a Block Steel sheet, but the coil no. or heat no. on a slit coil tag.
-function tagRank(v, s) { return s ? (/[A-Z]/i.test(v) ? 4 : 2) : /[A-Z]/i.test(v) || /^00\d{8,}$/.test(v) ? 3 : 1; }
+// How sure a barcode is the tag number. 4: S code with letters (S2T3617791). 3: no S, but a Steel Sales license plate (000248662787) or tag (2T3617791, 876287-C).
+// 2: S and plain numbers (S1568728). 1: anything else without an S: the tag on some sheets (121054), but on a slit coil tag it is the coil no. or heat no. (339614-12, 2BH1XA).
+function tagRank(v, s) { return s ? (/[A-Z]/i.test(v) ? 4 : 2) : /^(\dT\d{6,}|\d{6}-[A-Z])$/i.test(v) || /^00\d{8,}$/.test(v) ? 3 : 1; }
 function shrinkPhoto(file, max, cb) {
   var url = URL.createObjectURL(file), img = new Image();
   img.onload = function () {
@@ -715,8 +716,12 @@ function shrinkPhoto(file, max, cb) {
 // ---- Printed text on the tag (thickness, size, weight, pieces...). Read on the phone with Tesseract. ----
 var OCR_LIB = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
 var ocrWorker = null;
+// A download that stalls on a weak signal must end some time, so the next photo can try again.
+function inTime(p, ms) { return new Promise(function (ok, bad) { var t = setTimeout(function () { bad(new Error('too slow')); }, ms); p.then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); bad(e); }); }); }
+// Gets both readers (about 8 MB, kept on the phone) when the app opens, not when the first tag is waiting.
+function warmUp() { loadLib(function () {}, function () {}); ocrReady().then(function () {}, function () {}); }
 function ocrReady() {
-  var go = function () { return ocrWorker || (ocrWorker = Tesseract.createWorker('eng')); };
+  var go = function () { return ocrWorker || (ocrWorker = inTime(Tesseract.createWorker('eng'), 60000), ocrWorker.catch(function () { ocrWorker = null; }), ocrWorker); };
   if (window.Tesseract) return go();
   return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = OCR_LIB; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }).then(go);
 }
@@ -1050,7 +1055,7 @@ function readBars(c) {
     .then(function (r) { return r.filter(function (x) { return String(x.text).trim().length > 4; }); });
 }
 function ocrRead(c, psm) {
-  return ocrReady().then(function (w) { return w.setParameters({ tessedit_pageseg_mode: psm }).then(function () { return w.recognize(c, {}, { blocks: true, text: true }); }); }).then(function (r) { return r.data; });
+  return ocrReady().then(function (w) { return w.setParameters({ tessedit_pageseg_mode: psm }).then(function () { return inTime(w.recognize(c, {}, { blocks: true, text: true }), 60000).catch(function (e) { ocrWorker = null; throw e; }); }); }).then(function (r) { return r.data; });
 }
 // Where on the picture the print is, so it can be read again up close.
 function printBox(data) {
@@ -1159,7 +1164,7 @@ function tagFacts() {
     // Reading the same print again up close makes the same mistake twice, so from here on a sheet's numbers need the weight to prove them.
     closeUp: function () { near = true; },
     // One box on the tag, read by itself: PIECES, WEIGHT.
-    cell: function (k, text) { if (k === 'tag') return; if (k === 'thk') { var c = String(text).replace(/[^\dO]/g, '').replace(/O/g, '0').match(/^0?(0\d{3})$/); if (c) add('thk', +('.' + c[1]), 2); return; } var m = String(text).replace(/(\d), ?(\d{3})\b/, '$1$2').match(/(?:^|[^\d.])(\d{1,5})(?![\d.])/), v = m ? +m[1] : 0; if (k === 'qty' ? v >= 1 && v <= 999 : v >= 100 && v <= 60000) add(k, v); },
+    cell: function (k, text) { if (k === 'tag') return; if (k === 'thk') { var c = String(text).replace(/[^\dO]/g, '').replace(/O/g, '0').match(/^0?(0\d{3})$/); if (c) add('thk', +('.' + c[1]), 2); return; } if (k === 'weight' && /\d +\d/.test(String(text).trim())) return; var m = String(text).replace(/(\d), ?(\d{3})\b/, '$1$2').match(/(?:^|[^\d.])(\d{1,5})(?![\d.])/), v = m ? +m[1] : 0; if (k === 'qty' ? v >= 1 && v <= 999 : v >= 100 && v <= 60000) add(k, v); },
     // What tells a coil from a sheet: "16GA X 3.80" and nothing after it, or the word COIL.
     coil: function () { return coil > 0 && !Object.keys(seen.size).length; },
     read: function (text) {
@@ -1212,7 +1217,7 @@ var scanNo = 0;
 function readTagPhoto(file) {
   var me = ++scanNo, form = S.form, last = '', mine = function () { return me === scanNo && S.form === form; }; // a late answer never lands on the next stack
   form.tagRank = 0; form.barTag = ''; form.noBare = false;
-  var dirs = [], quarter = 0, dirOf = function (x) { var p = x.position; return Math.atan2(p.topRight.y - p.topLeft.y, p.topRight.x - p.topLeft.x) * 180 / Math.PI; };
+  var noPrint = false, dirs = [], quarter = 0, dirOf = function (x) { var p = x.position; return Math.atan2(p.topRight.y - p.topLeft.y, p.topRight.x - p.topLeft.x) * 180 / Math.PI; };
   S.scanMsg = 'Reading the tag…'; S.guess = null; render();
   var barGot = [], txtGot = [], done = false, votes = {}, held = false, facts = tagFacts(), put = {};
   // Take what was typed off the screen once, before adding what was read. Doing it again before the screen is redrawn would wipe that.
@@ -1224,6 +1229,11 @@ function readTagPhoto(file) {
     S.guess = String(S.form.tag || '').trim() ? null : bestGuesses(votes);
     S.scanMsg = all.length ? 'From tag: ' + all.join(' · ') + more :
       (!done ? 'Reading the tag…' : S.guess && S.guess.length ? 'The barcode would not read.' : 'Could not read this tag. Get closer so the tag fills the photo, keep it upright and steady, or type it in.');
+    if (done) {
+      var miss = [String(S.form.qty || '').trim() ? '' : 'pieces', String(S.form.weight || '').trim() ? '' : 'weight'].filter(String).join(' and ');
+      if (noPrint) S.scanMsg += (all.length ? '. ' : ' ') + 'The print could not be read: the signal may be weak. Take the photo again, or type the rest in.';
+      else if (miss && all.length) S.scanMsg += '. Could not read the ' + miss + ', so type it in.';
+    }
     held = false;
     var now = JSON.stringify([S.scanMsg, S.guess, S.form]); if (now === last) return; last = now;
     var at = document.activeElement, id = at && at.id, from = null; try { from = at.selectionStart; } catch (e) {}
@@ -1239,7 +1249,7 @@ function readTagPhoto(file) {
     barGot = barGot.filter(function (g) { return !/^Tag /.test(g) || g === lastTag; });
   };
   var hasTag = function () { return barGot.some(function (g) { return /^Tag /.test(g); }); };
-  var finish = function () { done = true; show(); };
+  var finish = function (e) { if (e) noPrint = true; done = true; show(); };
   var readPrint = function (clean, lean, bars) { // bars: barcodes found on the already turned picture
     var tries = lean == null ? [[tilt(clean), '3'], [0, '11'], [-6, '11'], [6, '11']] : [[lean, '3'], [lean, '11'], [lean + 1.5, '3']], n = 0;
     var step = function () {
@@ -1252,6 +1262,7 @@ function readTagPhoto(file) {
         facts.read(data.text || '');
         var b = printBox(data); if (b && (!spot || b.n > spot.n)) { b.cw = c.width; b.ch = c.height; spot = b; spotTurn = t[0]; }
         if (took(data)) { finish(); return; }
+        if (hasTag() && S.form.tagRank > 1 && S.form.shape === 'Coil' && facts.coil() && spot && spot.n >= 10) n = tries.length; // pieces and weight stand in the close-up
         show(); setTimeout(step, 30);
       }, finish);
     };
@@ -1686,7 +1697,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-10';
+var VERSION = '2026-12-31-11';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
@@ -1700,7 +1711,7 @@ document.addEventListener('visibilitychange', newer); setInterval(newer, 300000)
 
 render();
 if (!TOKEN) { DATA = { ok: false }; render(); }
-else apiCall('boot', [TOKEN]).then(function (d) { DATA = d; render(); }, function (e) {
+else apiCall('boot', [TOKEN]).then(function (d) { DATA = d; render(); if (d.ok) setTimeout(warmUp, 1500); }, function (e) {
   DATA = { ok: false }; render();
   document.getElementById('app').querySelector('.msg').textContent = 'Could not load: ' + e.message + ' Check your connection and reload.';
   var again = document.createElement('button'); again.className = 'ghost'; again.textContent = 'Try again'; again.style.marginTop = '12px'; again.onclick = function () { location.reload(); }; document.querySelector('main').appendChild(again);
