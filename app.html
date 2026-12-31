@@ -29,6 +29,7 @@
   #scan{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}#reader{flex:1;overflow:hidden}#reader video{width:100%!important;height:100%!important;object-fit:cover}#scan .bar{background:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#scan .got{font-size:15px;min-height:44px;margin-bottom:8px}#scan .big{position:static;width:100%}
   .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
+  .err.up{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));margin:0;z-index:6;border:2px solid #A61B1B;box-shadow:0 4px 14px rgba(0,0,0,.25)}.errgap{height:96px}
   .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
   .msg{padding:8px 12px;border-radius:10px;margin-top:8px;font-size:15px}
   .err{background:#FDE8E8;color:#8A1C1C}
@@ -76,7 +77,7 @@
   @media(min-width:900px){
     header{margin-left:92px}.tabs{position:fixed;left:0;top:0;bottom:0;width:92px;flex-direction:column;padding:14px 7px;gap:4px;z-index:7}
     .tabs button{flex:0 0 auto;flex-direction:column;font-size:13px;gap:4px;padding:9px 0 7px;font-weight:500}.tabs svg{width:24px;height:24px}.tabs button.on{box-shadow:inset 3px 0 0 #F2A33A}
-    main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big{left:116px;right:auto;width:720px}
+    main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big,.err.up{left:116px;right:auto;width:720px;box-sizing:border-box}
   }
   .use{display:flex;gap:8px;margin-top:10px}.use input{flex:0 0 96px;width:96px;min-height:58px;font-size:26px;font-weight:700;text-align:center}.use button{flex:1;min-height:58px;border:0;border-radius:10px;background:#1F7A4A;color:#fff;font-size:19px;font-weight:700}.use button:disabled{opacity:.6}
   .useleft{font-size:15px;color:#59626D;margin-top:6px;min-height:22px}.useleft.bad{color:#8F2F00;font-weight:600}.took{color:#17633B;font-weight:700}.undo{min-height:40px;margin-left:8px;padding:0 16px;border-radius:9px;border:1px solid #BFC6CE;background:#fff;font-size:15px;font-weight:600;color:#1A1E23}.tookall{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;font-weight:600}
@@ -342,6 +343,7 @@ function countView() {
     h += '<div class="row tagrow"><div><label for="f_tag">Tag no.' + (f.heat ? ' · Heat ' + esc(f.heat) : '') + (f.supplier ? ' · ' + esc(f.supplier) : '') + '</label><input id="f_tag" value="' + esc(f.tag) + '" placeholder="Scan, type, or leave blank"></div><div class="sbtn"><button class="ghost" id="scanBtn">Photo tag</button><button class="ghost" id="bolBtn">BOL</button></div></div>' +
       (S.scanMsg || S.photoNote ? '<div class="hint scanmsg">' + esc([S.scanMsg, S.photoNote].filter(String).join(' — ')) + '</div>' : '') +
       (S.guess && S.guess.length && !String(f.tag || '').trim() ? '<div class="hint">Is this the tag number? Check it, then tap it:</div><div class="chips" style="margin-top:4px">' + S.guess.map(function (g) { return '<button class="chip" data-guess="' + esc(g) + '">' + esc(g) + '</button>'; }).join('') + '</div>' : '');
+    if (!S.editing) h += '<div class="hint" id="stockSays">' + stockSays() + '</div>';
     var dp = steelKind() === 'dp', thkNow = parseThk(f.gauge, f.grade);
     h += '<div class="kind"><button data-kind="dp" class="' + (dp ? 'on' : '') + '" aria-pressed="' + dp + '">DuroPen</button><button data-kind="custom" class="' + (dp ? '' : 'on') + '" aria-pressed="' + !dp + '">Custom jobs</button></div>';
     if (dp) h += '<div class="tiles three">' + DP_SHAPES.map(function (s) { return '<button class="' + (f.shape === s[0] ? 'on' : '') + '" data-shape="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>';
@@ -398,9 +400,17 @@ function countView() {
   } else {
     h += '<div class="row"><div><label for="f_loc">Location</label><input id="f_loc" value="' + esc(f.loc) + '" placeholder="Rack B-3"></div><div>' + noteIn + '</div></div>';
   }
-  if (S.err) h += '<div class="msg err">' + esc(S.err) + '</div>';
-  h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : S.editing ? 'Save changes' : S.cat === 'steel' && !String((S.form && S.form.tag) || '').trim() ? 'Save and get stock number' : 'Save') + '</button>';
+  // Stands right above the Save button, which floats over the page and used to cover it. Tap it to put it away.
+  if (S.err) h += '<div class="errgap"></div><div class="msg err up" id="errUp" role="alert">' + esc(S.err) + '</div>';
+  h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : saveLabel()) + '</button>';
   return h;
+}
+function saveLabel() { return S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save'; }
+// Shows the stock number before saving, for sheet and coil alike: the tag's own number, or that the app will hand one out.
+function stockSays() {
+  if (S.cat !== 'steel' || S.editing) return '';
+  var t = String(S.form.tag || '').trim();
+  return t ? 'Stock number will be <b class="stock">' + esc(t) + '</b> (from the tag)' : 'No tag number: the app gives you a stock number when you save.';
 }
 
 // ---------- flat sheet or coil, stainless or carbon ----------
@@ -1364,6 +1374,8 @@ function wire() {
   document.querySelectorAll('[data-blen]').forEach(function (b) { b.onclick = function () { keep(); S.form.blen = b.getAttribute('data-blen'); S.form.weightManual = false; render(); }; });
   ['f_gauge', 'f_w', 'f_l', 'f_qty', 'f_dia', 'f_blen', 'f_pw', 'f_pl', 'f_act'].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = liveCalc; });
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var th = document.getElementById('thkHint'); if (th) th.textContent = thkHint(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
+  var tg = document.getElementById('f_tag'); if (tg) tg.oninput = function () { keep(); var ss = document.getElementById('stockSays'); if (ss) ss.innerHTML = stockSays(); };
+  var eu = document.getElementById('errUp'); if (eu) eu.onclick = function () { keep(); S.err = ''; render(); };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
   var bb = document.getElementById('bolBtn'); if (bb) bb.onclick = openBOL;
@@ -1428,11 +1440,15 @@ function save() {
   if (S.photoNote === 'Saving photo…') { keep(); S.err = 'One moment, the tag photo is still saving.'; render(); return; }
   var p = payload();
   if (S.cat === 'steel' && !p.shape) { S.err = 'Pick the shape (sheet, tube...).'; render(); return; }
-  if (S.cat === 'steel' && p.shape === 'Coil' && !(parseThk(S.form.gauge, S.form.grade) > 0 && num(S.form.w) > 0)) { S.err = 'Enter the thickness and the width of the coil. Without them nobody can tell what it is for.'; render(); return; }
+  if (S.cat === 'steel' && p.shape === 'Coil' && !(parseThk(S.form.gauge, S.form.grade) > 0 && num(S.form.w) > 0)) { 
+    var noT = !(parseThk(S.form.gauge, S.form.grade) > 0), noW = !(num(S.form.w) > 0);
+    S.err = (S.editing ? 'Not saved yet.' : 'Not saved yet, so no stock number.') + ' Fill in the ' + (noT && noW ? 'thickness and the width of the coil' : noT ? 'thickness of the coil' : 'width of the coil') + ', then press Save again.'; render();
+    var cb = document.getElementById(noT ? 'f_gauge' : 'f_w'); if (cb) { cb.focus(); cb.scrollIntoView({ block: 'center' }); } return;
+  }
   if (S.cat === 'steel' && FLAT.indexOf(p.shape) >= 0 && actualBad(S.form)) { S.err = 'The actual thickness does not fit ' + (p.gauge || 'this sheet') + '. Type it in inches like .236, or in mm like 6 mm.'; render(); return; }
   if (S.cat === 'steel' && !(num(p.weight) > 0)) {
-    S.err = 'Enter the weight in pounds. Steel with no weight would count as $0.'; render();
-    var wb = document.getElementById('f_weight'); if (wb) wb.focus(); return;
+    S.err = (S.editing ? 'Not saved yet.' : 'Not saved yet, so no stock number.') + ' Enter the weight in pounds. Steel with no weight would count as $0.'; render();
+    var wb = document.getElementById('f_weight'); if (wb) { wb.focus(); wb.scrollIntoView({ block: 'center' }); } return;
   }
   var reprice = null;
   if (isPanel(p)) {
@@ -1600,7 +1616,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-7';
+var VERSION = '2026-12-31-8';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
@@ -1620,12 +1636,6 @@ else apiCall('boot', [TOKEN]).then(function (d) { DATA = d; render(); }, functio
   var again = document.createElement('button'); again.className = 'ghost'; again.textContent = 'Try again'; again.style.marginTop = '12px'; again.onclick = function () { location.reload(); }; document.querySelector('main').appendChild(again);
 });
 
-document.addEventListener('input', function (e) {
-  if (!e.target || e.target.id !== 'f_tag') return;
-  var b = document.getElementById('save');
-  if (!b || b.disabled || S.editing || S.cat !== 'steel') return;
-  b.textContent = String(e.target.value || '').trim() ? 'Save' : 'Save and get stock number';
-});
 </script>
 </body>
 </html>
