@@ -718,6 +718,22 @@ var OCR_LIB = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.mi
 var ocrWorker = null;
 // A download that stalls on a weak signal must end some time, so the next photo can try again.
 function inTime(p, ms) { return new Promise(function (ok, bad) { var t = setTimeout(function () { bad(new Error('too slow')); }, ms); p.then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); bad(e); }); }); }
+// ---- What happened while a tag was read. Saved as a picture beside the tag photos, only when pieces or weight stayed blank. ----
+var TR = null;
+function tr(s) { if (TR && TR.log.length < 90) TR.log.push(((Date.now() - TR.t0) / 1000).toFixed(1) + 's ' + String(s).replace(/\s+/g, ' ').slice(0, 420)); }
+['error', 'unhandledrejection'].forEach(function (n) { window.addEventListener(n, function (e) { var x = e.reason || e.error || e; tr('ERROR ' + (x && (x.stack || x.message) || x)); }); });
+function sendReport(why) {
+  if (!TR || TR.sent || !DATA.token) return; TR.sent = true;
+  try {
+    var f = S.form, head = ['CCM Stock Take reader report: ' + why, 'version ' + VERSION + ' · ' + DATA.user.name + ' · ' + new Date().toString().slice(0, 24), navigator.userAgent, 'screen ' + screen.width + 'x' + screen.height + ' @' + window.devicePixelRatio + ' · cores ' + navigator.hardwareConcurrency,
+      'form: tag ' + f.tag + ' | shape ' + f.shape + ' | grade ' + f.grade + ' | thick ' + f.gauge + ' | wide ' + f.w + ' | pieces ' + f.qty + ' | lb ' + f.weight, 'says: ' + S.scanMsg, ''], lines = [];
+    head.concat(TR.log).forEach(function (s) { s = String(s); do { lines.push(s.slice(0, 120)); s = s.slice(120) && '      ' + s.slice(120); } while (s); });
+    lines = lines.slice(0, 150);
+    var c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1240; c.height = 40 + lines.length * 20; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000'; x.font = '16px Menlo, Consolas, monospace';
+    lines.forEach(function (s, i) { x.fillText(s, 20, 34 + i * 20); });
+    apiCall('savePhoto', [DATA.token, c.toDataURL('image/jpeg', 0.8)]).then(function () {}, function () {});
+  } catch (e) {}
+}
 // Gets both readers (about 8 MB, kept on the phone) when the app opens, not when the first tag is waiting.
 function warmUp() { loadLib(function () {}, function () {}); ocrReady().then(function () {}, function () {}); }
 function ocrReady() {
@@ -1055,7 +1071,8 @@ function readBars(c) {
     .then(function (r) { return r.filter(function (x) { return String(x.text).trim().length > 4; }); });
 }
 function ocrRead(c, psm) {
-  return ocrReady().then(function (w) { return w.setParameters({ tessedit_pageseg_mode: psm }).then(function () { return inTime(w.recognize(c, {}, { blocks: true, text: true }), 60000).catch(function (e) { ocrWorker = null; throw e; }); }); }).then(function (r) { return r.data; });
+  var t0 = Date.now(); tr('read ' + c.width + 'x' + c.height + ' way ' + psm);
+  return ocrReady().then(function (w) { if (Date.now() - t0 > 300) tr('text reader was ready after ' + (Date.now() - t0) + ' ms'); return w.setParameters({ tessedit_pageseg_mode: psm }).then(function () { return inTime(w.recognize(c, {}, { blocks: true, text: true }), 60000).catch(function (e) { ocrWorker = null; throw e; }); }); }).then(function (r) { tr('  took ' + (Date.now() - t0) + ' ms, sure ' + Math.round(r.data.confidence) + ': ' + (r.data.text || '')); return r.data; }, function (e) { tr('READ FAILED after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); throw e; });
 }
 // Where on the picture the print is, so it can be read again up close.
 function printBox(data) {
@@ -1218,6 +1235,8 @@ function readTagPhoto(file) {
   var me = ++scanNo, form = S.form, last = '', mine = function () { return me === scanNo && S.form === form; }; // a late answer never lands on the next stack
   form.tagRank = 0; form.barTag = ''; form.noBare = false;
   var noPrint = false, dirs = [], quarter = 0, dirOf = function (x) { var p = x.position; return Math.atan2(p.topRight.y - p.topLeft.y, p.topRight.x - p.topLeft.x) * 180 / Math.PI; };
+  TR = { t0: Date.now(), log: [] }; tr('photo ' + file.type + ' ' + file.size + ' bytes');
+  setTimeout(function () { if (mine() && !done) sendReport('still not done after 45 seconds'); }, 45000);
   S.scanMsg = 'Reading the tag…'; S.guess = null; render();
   var barGot = [], txtGot = [], done = false, votes = {}, held = false, facts = tagFacts(), put = {};
   // Take what was typed off the screen once, before adding what was read. Doing it again before the screen is redrawn would wipe that.
@@ -1249,7 +1268,10 @@ function readTagPhoto(file) {
     barGot = barGot.filter(function (g) { return !/^Tag /.test(g) || g === lastTag; });
   };
   var hasTag = function () { return barGot.some(function (g) { return /^Tag /.test(g); }); };
-  var finish = function (e) { if (e) noPrint = true; done = true; show(); };
+  var finish = function (e) {
+    if (e) noPrint = true; done = true; tr('finished' + (e ? ' early: ' + (e.message || e) : '')); show();
+    if (mine() && S.cat === 'steel' && !(String(S.form.qty || '').trim() && String(S.form.weight || '').trim())) sendReport('pieces or weight blank');
+  };
   var readPrint = function (clean, lean, bars) { // bars: barcodes found on the already turned picture
     var tries = lean == null ? [[tilt(clean), '3'], [0, '11'], [-6, '11'], [6, '11']] : [[lean, '3'], [lean, '11'], [lean + 1.5, '3']], n = 0;
     var step = function () {
@@ -1286,6 +1308,7 @@ function readTagPhoto(file) {
     var closer = function (b, deg) {
       if (!b) { finish(); return; }
       photoCanvas(file, 3600, function (big) {
+        tr('close-up from ' + (big ? big.width + 'x' + big.height : 'NO PICTURE') + ', print at ' + JSON.stringify(b)); 
         if (!big || !mine()) { finish(); return; }
         facts.closeUp();
         var ways = [[1700, '6'], [2300, '6'], [1700, '11'], [2300, '3'], [2800, '6']], i = 0, box = null;
@@ -1317,7 +1340,7 @@ function readTagPhoto(file) {
   var upright = function (clean, lean) { // stands the photo up, then reads the print
     whichWay(clean, dirs, function (q) {
       if (!mine()) return;
-      quarter = q; if (q) clean = turned(clean, q * 90);
+      tr('barcodes run ' + dirs.map(Math.round).join(', ') + '; turned ' + q * 90); quarter = q; if (q) clean = turned(clean, q * 90);
       if (lean != null) { var off = ((-lean + q * 90) % 180 + 270) % 180 - 90; lean = Math.abs(off) < 30 ? -off : 0; }
       readPrint(clean, lean);
     });
@@ -1336,7 +1359,7 @@ function readTagPhoto(file) {
   };
   var start = function (bars) {
     photoCanvas(file, 2000, function (c) {
-      if (!c || !mine()) { finish(); return; }
+      tr('picture ' + (c ? c.width + 'x' + c.height : 'NONE')); if (!c || !mine()) { finish(); return; }
       if (Math.max(c.width, c.height) < 1900) c = turned(c, 0, 2000 / Math.max(c.width, c.height));
       var clean = evenLight(c);
       if (bars) sweep(clean, 0); else upright(clean, null);
@@ -1345,6 +1368,7 @@ function readTagPhoto(file) {
   loadLib(function () {
     ZXingWASM.readBarcodes(file, { formats: ZX_FORMATS, maxNumberOfSymbols: 40, tryHarder: true }).then(function (res) {
       if (!mine()) return;
+      tr('barcodes: ' + res.map(function (x) { return x.text; }).join(' | '));
       dirs = res.filter(function (x) { return x.position && String(x.text).trim(); }).map(dirOf); useBars(res); show(); start(true);
     }, function () { start(false); });
   }, function () { start(false); });
@@ -1596,6 +1620,7 @@ function cancelLine() {
   }
   S.sureAt = 0;
   scanNo++; // a photo still being read or saved is let go
+  if (/[Rr]eading/.test(S.scanMsg || '')) sendReport('cancelled while reading');
   var was = S.editing, maybe = S.pending;
   S.scanMsg = ''; S.photoNote = ''; S.guess = null; S.err = ''; S.pending = null; S.last = null; S.showNote = false; S.editing = null;
   S.form = was ? {} : { loc: f.loc };
@@ -1697,7 +1722,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-11';
+var VERSION = '2026-12-31-12';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
