@@ -29,6 +29,7 @@
   #scan{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}#reader{flex:1;overflow:hidden}#reader video{width:100%!important;height:100%!important;object-fit:cover}#scan .bar{background:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#scan .got{font-size:15px;min-height:44px;margin-bottom:8px}#scan .big{position:static;width:100%}
   .big{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:0;border-radius:12px;background:#1F8A4C;color:#fff;font-size:19px;font-weight:700;margin:0;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.25)}
   .big:disabled{opacity:.6}
+  .big.two{left:122px}.cancel{position:fixed;left:12px;width:100px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:56px;border:2px solid #59626D;border-radius:12px;background:#fff;color:#1A1E23;font-size:17px;font-weight:700;margin:0;padding:0 4px;z-index:6;box-shadow:0 4px 14px rgba(20,25,30,.2)}.cancel.sure{background:#A61B1B;border-color:#A61B1B;color:#fff}.cancel:disabled{opacity:.6}
   .err.up{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));margin:0;z-index:6;border:2px solid #A61B1B;box-shadow:0 4px 14px rgba(0,0,0,.25)}.errgap{height:96px}
   .ghost{min-height:46px;padding:0 16px;border-radius:10px;border:1px solid #AEB5BF;background:#fff;font-size:16px;font-weight:600;color:#14181D}
   .msg{padding:8px 12px;border-radius:10px;margin-top:8px;font-size:15px}
@@ -77,7 +78,7 @@
   @media(min-width:900px){
     header{margin-left:92px}.tabs{position:fixed;left:0;top:0;bottom:0;width:92px;flex-direction:column;padding:14px 7px;gap:4px;z-index:7}
     .tabs button{flex:0 0 auto;flex-direction:column;font-size:13px;gap:4px;padding:9px 0 7px;font-weight:500}.tabs svg{width:24px;height:24px}.tabs button.on{box-shadow:inset 3px 0 0 #F2A33A}
-    main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big,.err.up{left:116px;right:auto;width:720px;box-sizing:border-box}
+    main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big,.err.up{left:116px;right:auto;width:720px;box-sizing:border-box}.big.two{left:226px;width:610px}.cancel{left:116px}
   }
   .use{display:flex;gap:8px;margin-top:10px}.use input{flex:0 0 96px;width:96px;min-height:58px;font-size:26px;font-weight:700;text-align:center}.use button{flex:1;min-height:58px;border:0;border-radius:10px;background:#1F7A4A;color:#fff;font-size:19px;font-weight:700}.use button:disabled{opacity:.6}
   .useleft{font-size:15px;color:#59626D;margin-top:6px;min-height:22px}.useleft.bad{color:#8F2F00;font-weight:600}.took{color:#17633B;font-weight:700}.undo{min-height:40px;margin-left:8px;padding:0 16px;border-radius:9px;border:1px solid #BFC6CE;background:#fff;font-size:15px;font-weight:600;color:#1A1E23}.tookall{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;font-weight:600}
@@ -328,6 +329,7 @@ function render() {
 
 function countView() {
   var f = S.form, h = '';
+  if (S.wiped) h += '<div class="msg" id="wiped" role="status"><b>' + esc(S.wiped) + '</b></div>';
   if (S.last) {
     h += '<div class="msg done">' + (S.last.stock ? 'Saved. Stock number' + (S.last.tag ? '' : ', write it on the stack') + ':<span class="stock">' + esc(S.last.stock) + '</span><br>' + (S.last.tag ? 'That is the number on its tag, so nothing to write on.<br>' : '') : '<b>Saved.</b> ') +
       esc((isPanel(S.last) ? [S.last.item, S.last.size, S.last.qty + ' sheets'] : [S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item]).filter(String).join(' · ')) + '</div>';
@@ -402,7 +404,7 @@ function countView() {
   }
   // Stands right above the Save button, which floats over the page and used to cover it. Tap it to put it away.
   if (S.err) h += '<div class="errgap"></div><div class="msg err up" id="errUp" role="alert">' + esc(S.err) + '</div>';
-  h += '<button class="big" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : saveLabel()) + '</button>';
+  h += '<button class="cancel' + (cancelSure() ? ' sure' : '') + '" id="cancel"' + (S.busy ? ' disabled' : '') + '>' + cancelLabel() + '</button><button class="big two" id="save"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Saving…' : saveLabel()) + '</button>';
   return h;
 }
 function saveLabel() { return S.editing ? 'Save changes' : S.cat === 'steel' ? 'Save and get stock number' : 'Save'; }
@@ -1336,10 +1338,12 @@ function readTagPhoto(file) {
     }, function () { start(false); });
   }, function () { start(false); });
   shrinkPhoto(file, 1600, function (dataUrl) {
-    if (!dataUrl) return;
+    if (!dataUrl || !mine()) return;
+    // The photo belongs to the line it was taken for. When that line was cancelled or left, it must not land on the next one.
+    var gone = function () { if (mine()) return false; if (me === scanNo && S.photoNote === 'Saving photo…') { keep(); S.photoNote = ''; render(); } return true; };
     keep(); S.photoNote = 'Saving photo…'; render();
-    google.script.run.withSuccessHandler(function (r) { keep(); S.form.photo = r.url; S.photoNote = 'Photo saved'; render(); })
-      .withFailureHandler(function (e) { keep(); S.photoNote = 'Photo not saved (' + ((e && e.message) || 'no connection') + ')'; render(); })
+    google.script.run.withSuccessHandler(function (r) { if (gone()) return; keep(); S.form.photo = r.url; S.photoNote = 'Photo saved'; render(); })
+      .withFailureHandler(function (e) { if (gone()) return; keep(); S.photoNote = 'Photo not saved (' + ((e && e.message) || 'no connection') + ')'; render(); })
       .savePhoto(DATA.token, dataUrl);
   });
 }
@@ -1418,6 +1422,7 @@ function wire() {
   var we = document.getElementById('f_weight'); if (we) we.oninput = function () { S.form.weightManual = true; keep(); var th = document.getElementById('thkHint'); if (th) th.textContent = thkHint(); var cf = document.getElementById('coilFt'); if (cf) cf.textContent = coilFtText(); };
   var tg = document.getElementById('f_tag'); if (tg) tg.oninput = function () { keep(); var ss = document.getElementById('stockSays'); if (ss) ss.innerHTML = stockSays(); };
   var eu = document.getElementById('errUp'); if (eu) eu.onclick = function () { keep(); S.err = ''; render(); };
+  var cl = document.getElementById('cancel'); if (cl) cl.onclick = function () { cancelLine(); };
   var sv = document.getElementById('save'); if (sv) sv.onclick = save;
   var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = openScanner;
   var bb = document.getElementById('bolBtn'); if (bb) bb.onclick = openBOL;
@@ -1479,6 +1484,7 @@ function payload() {
 
 function save() {
   if (S.busy) return;
+  S.sureAt = 0;
   if (S.photoNote === 'Saving photo…') { keep(); S.err = 'One moment, the tag photo is still saving.'; render(); return; }
   var p = payload();
   if (S.cat === 'steel' && !p.shape) { S.err = 'Pick the shape (sheet, tube...).'; render(); return; }
@@ -1564,6 +1570,28 @@ function startEdit(id) {
   S.tab = 'count'; render(); window.scrollTo(0, 0);
 }
 
+// Throws away what is on the Count screen without saving. Asks once more when there is something to lose.
+// The first tap is remembered in S, since the screen redraws itself while a tag photo is being read.
+function cancelSure() { return !!S.sureAt && Date.now() - S.sureAt < 4000; }
+function cancelLabel() { return cancelSure() ? (S.editing ? 'Drop changes?' : 'Clear it?') : 'Cancel'; }
+function cancelLine() {
+  if (S.busy) return;
+  keep(); var f = S.form;
+  var full = S.editing || S.scanMsg || S.photoNote || S.pending || ['qty', 'item', 'tag', 'weight', 'w', 'l', 'gauge', 'act', 'notes', 'size', 'dia', 'blen', 'job', 'pw', 'pl', 'photo'].some(function (k) { return String(f[k] || '').trim(); });
+  if (full && !cancelSure()) {
+    S.sureAt = Date.now();
+    var draw = function () { var b = document.getElementById('cancel'); if (b) { b.className = 'cancel' + (cancelSure() ? ' sure' : ''); b.textContent = cancelLabel(); } };
+    draw(); setTimeout(draw, 4050); return;
+  }
+  S.sureAt = 0;
+  scanNo++; // a photo still being read or saved is let go
+  var was = S.editing, maybe = S.pending;
+  S.scanMsg = ''; S.photoNote = ''; S.guess = null; S.err = ''; S.pending = null; S.last = null; S.showNote = false; S.editing = null;
+  S.form = was ? {} : { loc: f.loc };
+  if (was) S.tab = 'list';
+  else S.wiped = maybe ? 'Cleared. That line may already have been saved, so look for it under Lines.' : 'Cleared. Nothing was saved.';
+  render(); S.wiped = ''; window.scrollTo(0, 0);
+}
 function del(id, btn) {
   if (btn.getAttribute('data-sure') !== '1') { btn.setAttribute('data-sure', '1'); btn.textContent = 'Tap again to delete'; return; }
   btn.disabled = true;
@@ -1658,7 +1686,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-9';
+var VERSION = '2026-12-31-10';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
