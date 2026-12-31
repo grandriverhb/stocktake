@@ -76,6 +76,8 @@
     .tabs button{flex:0 0 auto;flex-direction:column;font-size:13px;gap:4px;padding:9px 0 7px;font-weight:500}.tabs svg{width:24px;height:24px}.tabs button.on{box-shadow:inset 3px 0 0 #F2A33A}
     main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big{left:116px;right:auto;width:720px}
   }
+  .use{display:flex;gap:8px;margin-top:10px}.use input{flex:0 0 96px;width:96px;min-height:58px;font-size:26px;font-weight:700;text-align:center}.use button{flex:1;min-height:58px;border:0;border-radius:10px;background:#1F7A4A;color:#fff;font-size:19px;font-weight:700}.use button:disabled{opacity:.6}
+  .useleft{font-size:15px;color:#59626D;margin-top:6px;min-height:22px}.useleft.bad{color:#8F2F00;font-weight:600}.took{color:#17633B;font-weight:700}.undo{min-height:40px;margin-left:8px;padding:0 16px;border-radius:9px;border:1px solid #BFC6CE;background:#fff;font-size:15px;font-weight:600;color:#1A1E23}.tookall{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;font-weight:600}
   .upd{position:fixed;left:12px;right:12px;top:8px;z-index:30;min-height:48px;border:0;border-radius:10px;background:#1B1F25;color:#fff;font-size:16px;font-weight:600}
   .find{position:relative;margin:10px 0}.find input{min-height:52px;font-size:19px;padding-right:52px}.find button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:22px;color:#59626D}
   .tiles.ga button.none{color:#8A93A0;box-shadow:none}.tiles.ga{margin-bottom:12px}.inv>.note{margin:0 0 12px}.inv .card h3{margin:0 0 4px;font-size:17px}.inv .ln{border-top:1px solid #DDE1E6;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;display:grid;grid-template-columns:1fr auto auto;gap:2px 14px;align-items:baseline;text-align:left;font-size:16px;color:#1A1E23;padding:11px 0;min-height:46px}.inv .ln b{font-variant-numeric:tabular-nums}.inv .ln span:last-child{color:#59626D;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
@@ -391,7 +393,7 @@ function countView() {
   return h;
 }
 
-function listView() { return findBox() + '<div id="under">' + underFind() + '</div>'; }
+function listView() { return findBox() + goneNote() + '<div id="under">' + underFind() + '</div>'; }
 function underFind() {
   if (S.q) return '<div class="cards">' + foundView() + '</div>';
   if (S.inv) return invSwitch() + '<div class="inv">' + invView() + '</div>';
@@ -409,7 +411,7 @@ function lineCard(e) {
     return '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + kindTag(e) + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
-      (!mine(e) ? '' : S.noteId === e.id ? noteBox(e) : S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
+      useBox(e) + (!mine(e) ? '' : S.noteId === e.id ? noteBox(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button></div>') + '</div>';
   }
 // ---------- look up a stock number, and what is in stock by gauge ----------
 function mine(e) { return DATA.user.admin || e.by === DATA.user.name; }
@@ -461,7 +463,7 @@ function invView() {
   return h + Object.keys(kinds).sort().map(function (k) { var z = kinds[k];
     return '<div class="card"><div class="top"><h3>' + esc(k) + '</h3><span>' + lbs(z.lb) + '</span></div>' + Object.keys(z.sizes).sort(function (a, b) { return z.sizes[b].lb - z.sizes[a].lb; }).map(function (size) {
       var s = z.sizes[size], id = k + '|' + size, open = S.invOpen === id; return '<button class="ln" data-invopen="' + esc(id) + '" aria-expanded="' + open + '"><span>' + (open ? '▾ ' : '▸ ') + esc(size) + '</span><b>' + esc(pcs(s.lines[0], s.n)) + '</b><span>' + lbs(s.lb) + '</span></button>' +
-        (open ? s.lines.map(function (e) { var sel = S.pickId === e.id; return '<button class="st' + (sel ? ' on' : '') + '" data-stack="' + esc(e.id) + '" aria-expanded="' + sel + '"><span><b>' + esc(e.stock || 'No number') + '</b>' + (e.loc ? ' · ' + esc(e.loc) : '') + '</span><span>' + esc(pcs(e, num(e.qty) || 0)) + ' · ' + lbs(num(e.weight) || 0) + '</span></button>' + (sel ? lineCard(e) + (mine(e) ? '' : '<div class="hint" style="margin:-4px 0 10px 12px">' + esc(e.by) + ' counted this one. He or an admin can change it.</div>') : ''); }).join('') : ''); }).join('') + '</div>'; }).join('') + '<button class="ghost" id="reload">Refresh</button>';
+        (open ? s.lines.map(function (e) { var sel = S.pickId === e.id; return '<button class="st' + (sel ? ' on' : '') + '" data-stack="' + esc(e.id) + '" aria-expanded="' + sel + '"><span><b>' + esc(e.stock || 'No number') + '</b>' + (e.loc ? ' · ' + esc(e.loc) : '') + '</span><span>' + esc(pcs(e, num(e.qty) || 0)) + ' · ' + lbs(num(e.weight) || 0) + '</span></button>' + (sel ? lineCard(e) + (mine(e) ? '' : '<div class="hint" style="margin:-4px 0 10px 12px">' + esc(e.by) + ' counted this one. He or an admin can edit it.</div>') : ''); }).join('') : ''); }).join('') + '</div>'; }).join('') + '<button class="ghost" id="reload">Refresh</button>';
 }
 
 // ---------- group prices: one price for every line of the same material ----------
@@ -1166,7 +1168,7 @@ function wire() {
   var qx = document.getElementById('qx'); if (qx) qx.onclick = function () { qi.value = ''; qi.oninput(); qi.focus(); };
   document.querySelectorAll('[data-inv]').forEach(function (b) { b.onclick = function () { S.inv = !!b.getAttribute('data-inv'); render(); if (S.inv) reload(); }; });
   document.querySelectorAll('[data-invga]').forEach(function (b) { b.onclick = function () { S.ga = b.getAttribute('data-invga'); S.invOpen = ''; render(); }; });
-  document.querySelectorAll('[data-stack]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-stack'); S.pickId = S.pickId === k ? '' : k; S.noteId = S.useId = null; render(); }; });
+  document.querySelectorAll('[data-stack]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-stack'); S.pickId = S.pickId === k ? '' : k; S.noteId = null; render(); }; });
   document.querySelectorAll('[data-invopen]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-invopen'); S.invOpen = S.invOpen === k ? '' : k; render(); }; });
   document.querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { S.lf = b.getAttribute('data-lf'); render(); }; });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
@@ -1199,14 +1201,11 @@ function wire() {
   wireLines();
 }
 function wireLines() {
+  wireUse();
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
-  document.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { S.noteId = b.getAttribute('data-note'); S.noteErr = ''; S.useId = null; render(); var n = document.getElementById('noteTxt'); if (n) n.focus(); }; });
+  document.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { S.noteId = b.getAttribute('data-note'); S.noteErr = ''; render(); var n = document.getElementById('noteTxt'); if (n) n.focus(); }; });
   var ns = document.getElementById('noteSave'); if (ns) ns.onclick = saveNote;
   var nc = document.getElementById('noteCancel'); if (nc) nc.onclick = function () { S.noteId = null; render(); };
-  var ug = document.getElementById('useGo'); if (ug) ug.onclick = function () { var v = (document.getElementById('useN') || {}).value; if (!v) { S.useErr = 'Type how many were used.'; render(); return; } doUse(S.useId, v); };
-  var ua = document.getElementById('useAll'); if (ua) ua.onclick = function () { var e = DATA.entries.filter(function (x) { return x.id === S.useId; })[0]; doUse(S.useId, e ? e.qty : 1); };
-  var uc = document.getElementById('useCancel'); if (uc) uc.onclick = function () { S.useId = null; S.useErr = ''; render(); };
-  document.querySelectorAll('[data-used]').forEach(function (b) { b.onclick = function () { markUsed(b.getAttribute('data-used'), b); }; });
   document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { del(b.getAttribute('data-del'), b); }; });
 }
 
@@ -1353,44 +1352,73 @@ function saveNote() {
   }).withFailureHandler(function (e) { S.noteErr = (e && e.message) || 'Not saved'; render(); }).setNote(DATA.token, id, v);
 }
 
-function useRow(e) {
-  var q = parseFloat(e.qty), unit = e.unit || 'pcs';
-  return '<div class="acts" style="align-items:center;flex-wrap:wrap"><span>How many used?</span><input id="useN" inputmode="decimal" placeholder="' + q + '" style="width:90px;flex:0 0 90px;min-height:44px">' +
-    '<span>of ' + q + ' ' + esc(unit) + '</span></div><div class="acts"><button class="ghost" id="useGo">Use</button><button class="ghost" id="useAll">All ' + q + ' (used up)</button><button class="ghost" id="useCancel">Cancel</button></div>' +
-    (S.useErr ? '<div class="msg err">' + esc(S.useErr) + '</div>' : '');
+// ---------- use material: type how many right on the stack ----------
+function uName(e, n) { var u = FLAT.indexOf(e.shape) >= 0 ? 'sheet' : e.shape === 'Coil' ? 'coil' : isPanel(e) ? 'sheet' : ''; return u ? (n === 1 ? u : u + 's') : (e.unit || 'pcs'); }
+function useBox(e) {
+  var q = num(e.qty), u = S.u && S.u.id === e.id ? S.u : {}; if (!(q > 0)) return '';
+  return '<div class="use" data-usebox="' + esc(e.id) + '"><input id="use-' + esc(e.id) + '" data-usein="' + esc(e.id) + '" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="How many to use from ' + esc(e.stock || e.item) + '" placeholder="0" value="' + esc(u.v || '') + '"' + (u.busy ? ' disabled' : '') + '>' +
+    '<button data-usego="' + esc(e.id) + '"' + (u.busy ? ' disabled' : '') + '>' + useLabel(e) + '</button></div><div class="useleft' + (u.err ? ' bad' : '') + '" data-useleft="' + esc(e.id) + '">' + useSays(e) + '</div>';
 }
-function doUse(id, n) {
-  S.useErr = ''; S.useBusy = true;
-  var go = document.getElementById('useGo'); if (go) { go.disabled = true; go.textContent = 'Saving…'; }
-  google.script.run.withSuccessHandler(function (res) {
-    S.useBusy = false; S.useId = null;
-    if (res.usedUp) DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; });
-    else DATA.entries = DATA.entries.map(function (x) { return x.id === id ? res.entry : x; });
-    DATA.totals = res.totals; render();
-  }).withFailureHandler(function (e) { S.useBusy = false; S.useErr = (e && e.message) || 'Not saved'; render(); }).useSome(DATA.token, id, n);
+function useN(e) { var u = S.u && S.u.id === e.id ? S.u : null, n = u ? num(u.v) : NaN; return n > 0 ? n : 0; }
+function useLabel(e) { var u = S.u && S.u.id === e.id ? S.u : {}, n = useN(e), q = num(e.qty); return u.busy ? 'Saving…' : n && n === q ? (u.sure ? 'Yes, all used up' : 'Use all ' + trimNum(n, 2)) : n ? 'Use ' + trimNum(n, 2) + ' ' + esc(uName(e, n)) : 'Use'; }
+function useSays(e) {
+  var u = S.u && S.u.id === e.id ? S.u : {}, n = useN(e), q = num(e.qty), w = num(e.weight);
+  if (u.err) return esc(u.err);
+  if (u.sure) return 'That empties the stack. Tap once more to be sure.';
+  if (n > q) return 'There are only ' + trimNum(q, 2) + ' in this stack.';
+  if (n) return 'Leaves ' + trimNum(q - n, 2) + ' ' + esc(uName(e, q - n)) + (w > 0 && q > n ? ', ' + lbs(w * (q - n) / q) : '');
+  if (S.took && S.took.id === e.id) return '<span class="took">' + esc(S.took.text) + '</span> ' + undoBtn();
+  return trimNum(q, 2) + ' ' + esc(uName(e, q)) + ' here';
 }
-function markUsed(id, btn) {
-  var e = DATA.entries.filter(function (x) { return x.id === id; })[0];
-  if (e && parseFloat(e.qty) > 1) { S.useId = id; S.useErr = ''; render(); var inp = document.getElementById('useN'); if (inp) inp.focus(); return; }
-  if (btn.getAttribute('data-sure') !== '1') { btn.setAttribute('data-sure', '1'); btn.textContent = 'Tap again: used up'; return; }
-  btn.disabled = true;
-  google.script.run.withSuccessHandler(function (res) {
-    DATA.entries = DATA.entries.filter(function (x) { return x.id !== id; }); DATA.totals = res.totals; render();
-  }).withFailureHandler(function (e) { btn.disabled = false; btn.textContent = (e && e.message) || 'Not saved'; }).markUsed(DATA.token, id);
+function undoBtn() { return '<button class="undo" id="undo"' + (S.took.busy ? ' disabled' : '') + '>' + (S.took.busy ? 'One moment…' : 'Undo') + '</button>'; }
+// The last sheets are gone, so the stack is off the list. Undo stays at the top.
+function goneNote() { return S.took && S.took.gone ? '<div class="msg done tookall"><span>' + esc(S.took.text) + '</span> ' + undoBtn() + '</div>' : ''; }
+function lineOf(id) { return pool().filter(function (x) { return x.id === id; })[0]; }
+function putLine(id, e) { ['entries', 'all'].forEach(function (k) { if (!DATA[k]) return; if (!e) { DATA[k] = DATA[k].filter(function (x) { return x.id !== id; }); return; }
+  var had = DATA[k].some(function (x) { return x.id === id; }); DATA[k] = had ? DATA[k].map(function (x) { return x.id === id ? e : x; }) : k === 'all' || mine(e) ? [e].concat(DATA[k]) : DATA[k]; }); }
+function useRefresh(id) { var e = lineOf(id), b = document.querySelector('[data-usego="' + id + '"]'), l = document.querySelector('[data-useleft="' + id + '"]'); if (!e || !b || !l) return; b.innerHTML = useLabel(e); l.innerHTML = useSays(e); l.className = 'useleft' + (S.u && S.u.err ? ' bad' : ''); wireUndo(); }
+function takeIt(id) {
+  var e = lineOf(id), inp = document.getElementById('use-' + id); if (!e || !inp || S.u && S.u.busy) return; if (!S.u || S.u.id !== id) S.u = { id: id, v: inp.value };
+  var n = useN(e), was = num(e.qty), say = function (t) { S.u.busy = false; S.u.err = t; render(); };
+  if (!n) { S.u.err = 'Type how many you took.'; useRefresh(id); inp.focus(); return; }
+  if (n > was) { S.u.err = 'There are only ' + trimNum(was, 2) + ' in this stack.'; useRefresh(id); return; }
+  if (n === was && !S.u.sure) { S.u.sure = true; useRefresh(id); return; }
+  S.u.busy = true; S.u.err = ''; if (document.activeElement) document.activeElement.blur(); render();
+  var ok = function (left, totals) {
+    S.u = null; putLine(id, left); if (totals) DATA.totals = totals;
+    S.took = { id: id, n: n, was: left ? num(left.qty) : '', gone: !left, text: left ? trimNum(n, 2) + ' used, ' + trimNum(num(left.qty), 2) + ' left.' : (e.stock || e.item) + ' is used up.' }; render();
+  };
+  apiCall('useSome', [DATA.token, id, n, was]).then(function (x) { ok(x.usedUp ? null : x.entry, x.totals); }, function (er) {
+    if (er.answered) { apiCall('refresh', [DATA.token]).then(function (x) { DATA.entries = x.entries; DATA.all = x.all; DATA.totals = x.totals; }, function () {}).then(function () { say(er.message); }); return; }
+    // No answer: look whether it went through, so it is never taken twice.
+    apiCall('refresh', [DATA.token]).then(function (x) { DATA.entries = x.entries; DATA.all = x.all; DATA.totals = x.totals; var now = lineOf(id); if (!now && n === was || now && Math.abs(num(now.qty) - (was - n)) < 0.001) ok(now || null, x.totals); else say('That did not go through. Tap Use again.'); },
+      function () { say('No connection. When you have signal, tap Use again. It is never taken twice.'); });
+  });
+}
+function undoIt() {
+  var t = S.took; if (!t || t.busy) return; t.busy = true; render();
+  apiCall('putBack', [DATA.token, t.id, t.n, t.was]).then(function (x) { putLine(t.id, x.entry); DATA.totals = x.totals; S.took = null; render(); }, function (er) { t.busy = false; t.text = er.answered ? er.message : 'No answer. Tap Refresh and look before you try again.'; render(); });
+}
+function wireUndo() { var b = document.getElementById('undo'); if (b) b.onclick = undoIt; }
+function wireUse() {
+  document.querySelectorAll('[data-usein]').forEach(function (i) { var id = i.getAttribute('data-usein');
+    i.onfocus = function () { if (!S.u || S.u.id !== id) { var was = S.u && S.u.id; S.u = { id: id, v: i.value }; if (was) { var o = document.getElementById('use-' + was); if (o) o.value = ''; useRefresh(was); } } };
+    i.oninput = function () { S.u = { id: id, v: i.value }; useRefresh(id); }; i.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); takeIt(id); } }; });
+  document.querySelectorAll('[data-usego]').forEach(function (b) { b.onclick = function () { takeIt(b.getAttribute('data-usego')); }; }); wireUndo();
 }
 
 function reload() {
   var say = function (t) { var b = document.getElementById('reload'); if (b) { b.textContent = t; b.disabled = t === 'Refreshing…'; } }; say('Refreshing…');
   apiCall('refresh', [DATA.token]).then(function (res) {
     DATA.entries = res.entries; DATA.all = res.all; DATA.totals = res.totals;
-    if (S.tab !== 'count' && !S.noteId && !S.useId && !S.gbusy && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render();
+    if (S.tab !== 'count' && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render();
     say('Refresh (up to date ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ')');
   }, function () { say('No answer. Tap to try again'); });
 }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-3';
-function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !S.useId && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
+var VERSION = '2026-12-31-4';
+function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
   if (document.hidden || Date.now() - looked < 60000) return; looked = Date.now();
