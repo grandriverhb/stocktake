@@ -76,6 +76,9 @@
     .tabs button{flex:0 0 auto;flex-direction:column;font-size:13px;gap:4px;padding:9px 0 7px;font-weight:500}.tabs svg{width:24px;height:24px}.tabs button.on{box-shadow:inset 3px 0 0 #F2A33A}
     main{margin-left:92px;max-width:none;padding:20px 24px 100px}main>*{max-width:720px}main>.tot,main>.cards{max-width:1200px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}.cards .card{margin:0}.big{left:116px;right:auto;width:720px}
   }
+  .find{position:relative;margin:10px 0}.find input{min-height:52px;font-size:19px;padding-right:52px}.find button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:22px;color:#59626D}
+  .tiles.ga button.none{color:#8A93A0;box-shadow:none}.tiles.ga{margin-bottom:12px}.inv>.note{margin:0 0 12px}.inv .card h3{margin:0 0 4px;font-size:17px}.inv .ln{border-top:1px solid #DDE1E6;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;display:grid;grid-template-columns:1fr auto auto;gap:2px 14px;align-items:baseline;text-align:left;font-size:16px;color:#1A1E23;padding:11px 0;min-height:46px}.inv .ln b{font-variant-numeric:tabular-nums}.inv .ln span:last-child{color:#59626D;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+  .inv .st{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:6px 0 6px 12px;border-left:3px solid #F2A33A;margin-bottom:4px}.inv .st b{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
   .cats{flex-wrap:nowrap;gap:5px}.cats .chip,.cats .chip.on{padding:0 2px;font-size:14px;min-width:0}
   .tiles.plates{grid-template-columns:repeat(7,1fr);gap:4px}.tiles.plates button{font-size:14px;min-height:50px;padding:2px 0}.tiles.plates button small{font-size:12px}.tiles.three button,.tiles.two button{min-height:44px;font-size:16px}
 </style>
@@ -386,20 +389,75 @@ function countView() {
 }
 
 function listView() {
-  var t = DATA.totals || {}, h = '<div class="tot">';
+  if (S.q) return findBox() + '<div class="cards" id="found">' + foundView() + '</div>';
+  if (S.inv) return findBox() + invSwitch() + '<div class="inv">' + invView() + '</div>';
+  var t = DATA.totals || {}, h = findBox() + invSwitch() + '<div class="tot">';
   DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
   h += '</div>' + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
   if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
   var lf = S.lf || ''; h += '<div class="chips one" style="margin-bottom:10px">' + [['', 'Everything'], ['dp', 'DuroPen steel'], ['own', 'Custom jobs']].map(function (p) { return '<button class="chip' + (lf === p[0] ? ' on' : '') + '" data-lf="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div><div class="cards">';
-  DATA.entries.filter(function (e) { return !lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e); }).forEach(function (e) {
+  h += DATA.entries.filter(function (e) { return !lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e); }).map(lineCard).join('');
+  return h + '</div>';
+}
+function lineCard(e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
     var sub = [e.supplier, isPanel(e) ? '' : gaugeText(e), e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
-    h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
+    return '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
       '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + kindTag(e) + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
-      (S.noteId === e.id ? noteBox(e) : S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
+      (!mine(e) ? '' : S.noteId === e.id ? noteBox(e) : S.useId === e.id ? useRow(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button><button class="ghost" data-used="' + esc(e.id) + '">Use</button></div>') + '</div>';
+  }
+// ---------- look up a stock number, and what is in stock by gauge ----------
+function mine(e) { return DATA.user.admin || e.by === DATA.user.name; }
+// Everybody's lines. Someone who isn't an admin gets the others' without prices, and can't change them.
+function pool() { return DATA.all ? DATA.entries.concat(DATA.all.filter(function (e) { return e.by !== DATA.user.name; })) : DATA.entries; }
+function onlyMine() { return DATA.user.admin || DATA.all ? '' : '<div class="msg note">This shows your own lines only.</div>'; }
+function findBox() { return '<div class="find"><input id="q" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" aria-label="Look up a stock number" placeholder="Look up a stock number" value="' + esc(S.q || '') + '">' + (S.q ? '<button id="qx" aria-label="Clear">✕</button>' : '') + '</div>'; }
+function invSwitch() { return '<div class="kind" style="margin:0 0 12px"><button class="' + (S.inv ? '' : 'on') + '" data-inv="">' + (DATA.user.admin ? 'All lines' : 'My lines') + '</button><button class="' + (S.inv ? 'on' : '') + '" data-inv="1">Stock by gauge</button></div>'; }
+function plain(x) { return String(x == null ? '' : x).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+// "12" finds L-0012 first, then any tag with 12 in it, then heat numbers, items and suppliers.
+function foundLines(q) {
+  var p = plain(q), out = [], n = /^\d+$/.test(p) ? 'L' + ('000' + p).slice(-Math.max(4, p.length)) : ''; if (!p) return out;
+  pool().forEach(function (e) {
+    var k = plain(e.stock), rank = k && (k === p || k === n) ? 0 : k && k.slice(-p.length) === p ? 1 : k.indexOf(p) >= 0 ? 2 : p.length > 2 && [e.heat, e.item, e.supplier].some(function (x) { return plain(x).indexOf(p) >= 0; }) ? 3 : 9;
+    if (rank < 9) out.push([rank, e]); });
+  return out.sort(function (a, b) { return a[0] - b[0]; }).map(function (x) { return x[1]; });
+}
+function foundView() {
+  var l = foundLines(S.q); if (!l.length) return onlyMine() + '<div class="msg">No stock number like "' + esc(S.q) + '". It was never counted, or it is used up.</div>';
+  return onlyMine() + l.slice(0, 30).map(lineCard).join('') + (l.length > 30 ? '<div class="msg">And ' + (l.length - 30) + ' more. Type more of the number.</div>' : '');
+}
+var GA_ORDER = ['20 ga', '18 ga', '16 ga', '14 ga', '12 ga', '11 ga', '10 ga', '7 ga', '1/4"', '3/8"', '1/2"', '5/8"', '3/4"', '1"'], GA_USUAL = ['18 ga', '16 ga', '14 ga', '12 ga', '10 ga', '7 ga', '1/4"'];
+var THK_SAY = { '0.250': '1/4"', '0.375': '3/8"', '0.500': '1/2"', '0.625': '5/8"', '0.750': '3/4"', '1.000': '1"' };
+// The gauge a line is listed under. A measured .236 sheet is 1/4". Rod goes by diameter, so it has none.
+function lineGauge(e) {
+  if (e.cat !== 'Steel' || e.shape === 'Rod') return '';
+  var m = String(e.gauge || '').trim().toLowerCase().match(/^(\d+)\s*(ga|gauge|g)\b/); if (m) return +m[1] + ' ga';
+  var t = parseThk(e.gauge, e.grade) || num(e.thk); if (!(t > 0)) return 'No gauge'; var n = thkName(t, e.grade); return THK_SAY[n] || (/ga$/.test(n) ? n : trimNum(t, 3) + ' in');
+}
+function lbs(n) { return !(n > 0) ? 'no weight' : Math.round(n).toLocaleString('en-US') + ' lb'; }
+function pcs(e, n) { var u = FLAT.indexOf(e.shape) >= 0 ? 'sheet' : e.shape === 'Coil' ? 'coil' : 'pc'; return trimNum(n, 2) + ' ' + u + (n === 1 ? '' : 's'); }
+function gaugeStock() {
+  var by = {}; pool().forEach(function (e) { var g = lineGauge(e); if (g) { (by[g] = by[g] || { lines: [], lb: 0 }).lines.push(e); by[g].lb += num(e.weight) || 0; } }); return by;
+}
+function invView() {
+  var by = gaugeStock(), names = GA_USUAL.concat(Object.keys(by).filter(function (g) { return GA_USUAL.indexOf(g) < 0; })), at = function (g) { var i = GA_ORDER.indexOf(g); return i < 0 ? 99 : i; };
+  names.sort(function (a, b) { return at(a) - at(b) || (a < b ? -1 : 1); });
+  var h = onlyMine() + '<div class="tiles ga">' + names.map(function (g) { return '<button class="' + (S.ga === g ? 'on' : '') + (by[g] ? '' : ' none') + '" data-invga="' + esc(g) + '">' + esc(g) + '<small>' + (by[g] ? lbs(by[g].lb) : 'none') + '</small></button>'; }).join('') + '</div>';
+  if (!S.ga) return h + '<div class="msg">Tap a gauge to see everything in stock.</div>';
+  var x = by[S.ga]; if (!x) return h + '<div class="msg">No ' + esc(S.ga) + ' in stock.</div>';
+  var noLb = x.lines.filter(function (e) { return !(num(e.weight) > 0); }).length, kinds = {}, sheets = 0, coils = 0, ft = 0;
+  x.lines.forEach(function (e) {
+    var n = num(e.qty) || 0, k = [e.grade || 'No grade', e.shape].filter(String).join(' '), z = kinds[k] = kinds[k] || { lb: 0, sizes: {} }, size = String(num(e.w) > 0 && num(e.l) > 0 ? trimNum(num(e.w), 3) + ' x ' + trimNum(num(e.l), 3) + ' in' : num(e.w) > 0 ? trimNum(num(e.w), 3) + ' in wide' : e.size || 'No size');
+    var s = z.sizes[size] = z.sizes[size] || { n: 0, lb: 0, lines: [] }; s.n += n; s.lb += num(e.weight) || 0; s.lines.push(e); z.lb += num(e.weight) || 0;
+    if (FLAT.indexOf(e.shape) >= 0) sheets += n; if (e.shape === 'Coil') { coils += n || 1; ft += entryFeet(e); }
   });
-  return h + '</div>';
+  h += '<div class="tot"><div>' + esc(S.ga) + ' in stock<b>' + lbs(x.lb) + '</b></div>' + (sheets ? '<div>Sheets<b>' + trimNum(sheets, 2) + '</b></div>' : '') + (coils ? '<div>Coils<b>' + trimNum(coils, 2) + '</b></div><div>Feet of coil<b>' + Math.round(ft).toLocaleString('en-US') + '</b></div>' : '') + '<div>Stock numbers<b>' + x.lines.length + '</b></div></div>' +
+    (noLb ? '<div class="msg note">' + noLb + (noLb === 1 ? ' line has' : ' lines have') + ' no weight, so the pounds are short by that.</div>' : '');
+  return h + Object.keys(kinds).sort().map(function (k) { var z = kinds[k];
+    return '<div class="card"><div class="top"><h3>' + esc(k) + '</h3><span>' + lbs(z.lb) + '</span></div>' + Object.keys(z.sizes).sort(function (a, b) { return z.sizes[b].lb - z.sizes[a].lb; }).map(function (size) {
+      var s = z.sizes[size], id = k + '|' + size, open = S.invOpen === id; return '<button class="ln" data-invopen="' + esc(id) + '" aria-expanded="' + open + '"><span>' + (open ? '▾ ' : '▸ ') + esc(size) + '</span><b>' + esc(pcs(s.lines[0], s.n)) + '</b><span>' + lbs(s.lb) + '</span></button>' +
+        (open ? s.lines.map(function (e) { return '<div class="st"><span><b>' + esc(e.stock || 'No number') + '</b>' + (e.loc ? ' · ' + esc(e.loc) : '') + '</span><span>' + esc(pcs(e, num(e.qty) || 0)) + ' · ' + lbs(num(e.weight) || 0) + '</span></div>'; }).join('') : ''); }).join('') + '</div>'; }).join('') + '<button class="ghost" id="reload">Refresh</button>';
 }
 
 // ---------- group prices: one price for every line of the same material ----------
@@ -1100,6 +1158,12 @@ function wire() {
   });
   document.querySelectorAll('[data-kind]').forEach(function (b) { b.onclick = function () { keep(); setKind(b.getAttribute('data-kind')); render(); }; });
   document.querySelectorAll('[data-dia]').forEach(function (b) { b.onclick = function () { keep(); S.form.dia = b.getAttribute('data-dia'); S.form.weightManual = false; render(); }; });
+  var qi = document.getElementById('q'); if (qi) qi.oninput = function () { var had = !!S.q; S.q = qi.value.trim() ? qi.value : ''; var f = document.getElementById('found');
+    if (had && S.q && f) { f.innerHTML = foundView(); wireLines(); return; } render(); var n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  var qx = document.getElementById('qx'); if (qx) qx.onclick = function () { S.q = ''; render(); document.getElementById('q').focus(); };
+  document.querySelectorAll('[data-inv]').forEach(function (b) { b.onclick = function () { S.inv = !!b.getAttribute('data-inv'); render(); if (S.inv) reload(); }; });
+  document.querySelectorAll('[data-invga]').forEach(function (b) { b.onclick = function () { S.ga = b.getAttribute('data-invga'); S.invOpen = ''; render(); }; });
+  document.querySelectorAll('[data-invopen]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-invopen'); S.invOpen = S.invOpen === k ? '' : k; render(); }; });
   document.querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { S.lf = b.getAttribute('data-lf'); render(); }; });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
     keep(); var f = S.form, was = isPanel(f); f.item = b.getAttribute('data-pick');
@@ -1128,6 +1192,9 @@ function wire() {
   document.querySelectorAll('[data-gsave]').forEach(function (b) { b.onclick = function () { saveGroup(b); }; });
   document.querySelectorAll('[data-pf]').forEach(function (b) { b.onclick = function () { grabTyped(); S.pf = b.getAttribute('data-pf'); render(); }; });
   document.querySelectorAll('[data-savecost]').forEach(function (b) { b.onclick = function () { saveCost(b.getAttribute('data-savecost'), b); }; });
+  wireLines();
+}
+function wireLines() {
   document.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { startEdit(b.getAttribute('data-edit')); }; });
   document.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { S.noteId = b.getAttribute('data-note'); S.noteErr = ''; S.useId = null; render(); var n = document.getElementById('noteTxt'); if (n) n.focus(); }; });
   var ns = document.getElementById('noteSave'); if (ns) ns.onclick = saveNote;
@@ -1309,7 +1376,7 @@ function markUsed(id, btn) {
 }
 
 function reload() {
-  google.script.run.withSuccessHandler(function (res) { DATA.entries = res.entries; DATA.totals = res.totals; render(); })
+  google.script.run.withSuccessHandler(function (res) { DATA.entries = res.entries; DATA.all = res.all; DATA.totals = res.totals; if (document.activeElement && document.activeElement.id === 'q') return; render(); })
     .withFailureHandler(function () {}).refresh(DATA.token);
 }
 
