@@ -70,6 +70,8 @@
   .note{background:#FFF3E0;border-left:0;color:#5E3300;border-radius:8px;padding:8px 10px}.hint{font-size:13px;color:#59626D}.scanmsg,.coilft{color:#17633B}
   .goes{font-size:14px;color:#17633B;font-weight:600;margin-top:7px}.goes.own{color:#0B5E8A}
   .tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:7px;background:#E3F5EA;color:#17633B;margin-top:7px}.tag.own{background:#DDF1FB;color:#083F5C}
+  .tag.coil{background:#DC8128;color:#1A1E23}.tag.flat{background:#1F6CA8;color:#fff}.tag.other{background:#59626D;color:#fff}.tag.ss{background:#E3E6EA;color:#1A1E23}.tag.cs{background:#3B4450;color:#fff}
+  .tiles.pick{margin:0 0 8px;gap:6px}.tiles.pick button{font-size:15px}.tiles.pick+.tot,.tiles.pick+.inv,.tiles.pick.three{margin-bottom:12px}.tiles.pick button.on{border:2px solid #F2A33A;background:#FFF3E0}
   #bol .bolin{background:#EEF0F2}a{color:#8A4B00}
   @media(min-width:900px){
     header{margin-left:92px}.tabs{position:fixed;left:0;top:0;bottom:0;width:92px;flex-direction:column;padding:14px 7px;gap:4px;z-index:7}
@@ -326,7 +328,7 @@ function render() {
 function countView() {
   var f = S.form, h = '';
   if (S.last) {
-    h += '<div class="msg done">' + (S.last.stock ? (S.last.tag ? 'Saved under tag' : 'Saved. Write on stack:') + '<span class="stock">' + esc(S.last.stock) + '</span><br>' : '<b>Saved.</b> ') +
+    h += '<div class="msg done">' + (S.last.stock ? 'Saved. Stock number' + (S.last.tag ? '' : ', write it on the stack') + ':<span class="stock">' + esc(S.last.stock) + '</span><br>' + (S.last.tag ? 'That is the number on its tag, so nothing to write on.<br>' : '') : '<b>Saved.</b> ') +
       esc((isPanel(S.last) ? [S.last.item, S.last.size, S.last.qty + ' sheets'] : [S.last.grade, S.last.shape, S.last.gauge, S.last.size, S.last.item]).filter(String).join(' · ')) + '</div>';
   }
   if (!S.editing) {
@@ -401,23 +403,42 @@ function countView() {
   return h;
 }
 
+// ---------- flat sheet or coil, stainless or carbon ----------
+var SHAPE_PICK = [['', 'All steel'], ['flat', 'Flat sheet'], ['coil', 'Coil'], ['other', 'Rod, other']], MAT_PICK = [['', 'All'], ['ss', 'Stainless'], ['cs', 'Carbon']];
+function shapeOf(e) { return e.shape === 'Coil' ? 'coil' : FLAT.indexOf(e.shape) >= 0 ? 'flat' : 'other'; }
+function matOf(e) { return isSS(e.grade) ? 'ss' : /^(A ?-?36|Grade 50)/i.test(e.grade || '') ? 'cs' : ''; }
+function picked(e, sh, mt) { return !sh && !mt || e.cat === 'Steel' && (!sh || shapeOf(e) === sh) && (!mt || matOf(e) === mt); }
+function pickBar() {
+  var sum = function (sh, mt) { return lbs(pool().reduce(function (t, e) { return t + (e.cat === 'Steel' && picked(e, sh, mt) ? num(e.weight) || 0 : 0); }, 0)).replace('no weight', 'none'); };
+  var btn = function (k, now, p, lb) { return '<button class="' + (now === p[0] ? 'on' : '') + '" data-' + k + 'pick="' + p[0] + '" aria-pressed="' + (now === p[0]) + '">' + p[1] + '<small>' + lb + '</small></button>'; };
+  var sh = S.shp || '', mt = S.mat || '';
+  return '<div class="tiles pick">' + SHAPE_PICK.map(function (p) { return btn('sh', sh, p, sum(p[0], mt)); }).join('') + '</div><div class="tiles pick three">' + MAT_PICK.map(function (p) { return btn('mt', mt, p, sum(sh, p[0])); }).join('') + '</div>';
+}
+function steelTags(e) {
+  if (e.cat !== 'Steel') return ''; var k = shapeOf(e), m = matOf(e);
+  return '<span class="tag ' + k + '">' + (k === 'coil' ? 'Coil' : k === 'flat' ? 'Flat sheet' : esc(e.shape || 'Other')) + '</span> ' + (m ? '<span class="tag ' + m + '">' + (m === 'ss' ? 'Stainless' : 'Carbon') + '</span> ' : '');
+}
+
 function listView() { return findBox() + goneNote() + '<div id="under">' + underFind() + '</div>'; }
 function underFind() {
   if (S.q) return '<div class="cards">' + foundView() + '</div>';
-  if (S.inv) return invSwitch() + '<div class="inv">' + invView() + '</div>';
-  var t = DATA.totals || {}, h = invSwitch() + '<div class="tot">';
+  if (S.inv) return invSwitch() + pickBar() + '<div class="inv">' + invView() + '</div>';
+  if (S.shp || S.mat) { // one kind picked: its lines come first
+    var few = pool().filter(function (e) { return picked(e, S.shp, S.mat); }); return invSwitch() + pickBar() + onlyMine() + (S.shp === 'coil' ? coilSummary() : '') + '<div class="cards">' + (few.length ? few.map(lineCard).join('') : '<div class="msg">Nothing like that counted yet.</div>') + '</div><button class="ghost" id="reload">Refresh</button>'; }
+  var t = DATA.totals || {}, h = invSwitch() + pickBar() + '<div class="tot">';
   DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
   h += '</div>' + onlyMine() + whoView() + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
   if (!pool().length) h += '<div class="msg">Nothing counted yet.</div>';
   var lf = S.lf || ''; h += '<div class="chips one" style="margin-bottom:10px">' + [['', 'Everything'], ['dp', 'DuroPen steel'], ['own', 'Custom jobs']].map(function (p) { return '<button class="chip' + (lf === p[0] ? ' on' : '') + '" data-lf="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div><div class="cards">';
-  h += pool().filter(function (e) { return (!S.who || e.by === S.who) && (!lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e)); }).map(lineCard).join('');
+  var some = pool().filter(function (e) { return (!S.who || e.by === S.who) && (!lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e)); });
+  h += some.map(lineCard).join('');
   return h + '</div>';
 }
 function lineCard(e) {
     var title = e.stock ? e.stock + ' · ' + [e.grade, e.shape].filter(String).join(' ') : (e.item || e.cat);
     var sub = [e.supplier, isPanel(e) ? '' : gaugeText(e), e.size, (e.qty !== '' ? e.qty + ' ' + e.unit : ''), (e.weight !== '' ? e.weight + ' lb' : ''), isPanel(e) && areaFt(e) && num(e.qty) > 0 ? areaText(areaFt(e) * num(e.qty)) : '', e.loc, e.job].filter(function (x) { return String(x).trim(); }).join(' · ');
     return '<div class="card"><div class="top"><span>' + esc(title) + '</span><span style="font-weight:500;font-size:14px">' + esc(e.cat) + '</span></div>' +
-      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + kindTag(e) + noteLine(e) +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + steelTags(e) + kindTag(e) + noteLine(e) +
       (e.photo ? '<div class="sub"><a href="' + esc(e.photo) + '" target="_blank">Tag photo</a></div>' : '') +
       useBox(e) + (!mine(e) ? '' : S.noteId === e.id ? noteBox(e) : '<div class="acts"><button class="ghost" data-note="' + esc(e.id) + '">Note</button><button class="ghost" data-edit="' + esc(e.id) + '">Edit</button><button class="ghost" data-del="' + esc(e.id) + '">Delete</button></div>') + '</div>';
   }
@@ -459,20 +480,20 @@ function lineGauge(e) {
 function lbs(n) { return !(n > 0) ? 'no weight' : Math.round(n).toLocaleString('en-US') + ' lb'; }
 function pcs(e, n) { var u = FLAT.indexOf(e.shape) >= 0 ? 'sheet' : e.shape === 'Coil' ? 'coil' : 'pc'; return trimNum(n, 2) + ' ' + u + (n === 1 ? '' : 's'); }
 function gaugeStock() {
-  var by = {}; pool().forEach(function (e) { var g = lineGauge(e); if (g) { (by[g] = by[g] || { lines: [], lb: 0 }).lines.push(e); by[g].lb += num(e.weight) || 0; } }); return by;
+  var by = {}; pool().forEach(function (e) { var g = picked(e, S.shp, S.mat) && lineGauge(e); if (g) { (by[g] = by[g] || { lines: [], lb: 0 }).lines.push(e); by[g].lb += num(e.weight) || 0; } }); return by;
 }
 // The graph: pounds on hand per thickness, everybody's lines. Coil has its own color, since it can't be used as sheet.
 function graphView() {
   var lf = S.lf || '', by = {}, at = function (g) { var i = GA_ORDER.indexOf(g); return g === 'Rod' ? 200 : g === 'No gauge' ? 199 : i < 0 ? 99 : i; }, tot = 0, noLb = 0, any = { flat: 0, coil: 0 };
   if (lf !== 'own') GA_USUAL.forEach(function (g) { by[g] = { flat: 0, coil: 0, n: {} }; });
   pool().forEach(function (e) {
-    if (e.cat !== 'Steel' || lf && (lf === 'dp') !== !!dpName(e)) return;
+    if (e.cat !== 'Steel' || !picked(e, S.shp, S.mat) || lf && (lf === 'dp') !== !!dpName(e)) return;
     var g = lineGauge(e) || 'Rod', x = by[g] = by[g] || { flat: 0, coil: 0, n: {} }, lb = num(e.weight) || 0, k = e.shape === 'Coil' ? 'coil' : 'flat', u = FLAT.indexOf(e.shape) >= 0 ? 'sheet' : k === 'coil' ? 'coil' : 'pc';
     x[k] += lb; any[k] += lb; tot += lb; x.n[u] = (x.n[u] || 0) + (num(e.qty) || (u === 'coil' ? 1 : 0)); if (!(lb > 0)) noLb++;
   });
   var names = Object.keys(by).sort(function (a, b) { return at(a) - at(b) || (a < b ? -1 : 1); }), max = names.reduce(function (m, g) { return Math.max(m, by[g].flat + by[g].coil); }, 0) || 1;
   var bar = function (n, c) { return n > 0 ? '<i class="' + c + '" style="width:' + Math.max(n / max * 100, 0.6).toFixed(2) + '%"></i>' : ''; };
-  var h = onlyMine() + '<div class="tot"><div>Steel on hand<b>' + lbs(tot) + '</b></div></div><div class="chips one" style="margin-bottom:10px">' + [['', 'Everything'], ['dp', 'DuroPen steel'], ['own', 'Custom jobs']].map(function (p) { return '<button class="chip' + (lf === p[0] ? ' on' : '') + '" data-lf="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>';
+  var h = onlyMine() + pickBar() + '<div class="tot"><div>' + ([S.mat === 'ss' ? 'Stainless' : S.mat === 'cs' ? 'Carbon' : '', S.shp === 'coil' ? 'coil' : S.shp === 'flat' ? 'flat sheet' : S.shp ? 'rod and other' : S.mat ? 'steel' : 'Steel'].filter(String).join(' ').replace(/^./, function (c) { return c.toUpperCase(); })) + ' on hand<b>' + lbs(tot) + '</b></div></div><div class="chips one" style="margin-bottom:10px">' + [['', 'Everything'], ['dp', 'DuroPen steel'], ['own', 'Custom jobs']].map(function (p) { return '<button class="chip' + (lf === p[0] ? ' on' : '') + '" data-lf="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>';
   if (!names.length) return h + '<div class="msg">Nothing counted here yet.</div>';
   h += '<div class="card graph"><div class="top"><h3>Pounds by thickness</h3></div>' + (any.coil ? '<div class="key"><span><i class="flat"></i>Sheet and other</span><span><i class="coil"></i>Coil</span></div>' : '') + names.map(function (g) {
     var x = by[g], lb = x.flat + x.coil, n = ['sheet', 'coil', 'pc'].filter(function (u) { return x.n[u] > 0; }).map(function (u) { return Number(trimNum(x.n[u], 2)).toLocaleString('en-US') + ' ' + u + (x.n[u] === 1 ? '' : 's'); }).join(', '), t = g === 'Rod' || !lb && !n ? 'div' : 'button';
@@ -594,7 +615,7 @@ function pricesView() {
     var v = parseFloat(e.value), area = byArea(e), shown = shownPrice(e);
     if (area) per = PRICE_BY.filter(function (b) { return b[0] === priceBy(); })[0][1];
     h += '<div class="card"><div class="top"><span>' + esc(title) + '</span><span>' + (isFinite(v) ? money(v) : '—') + '</span></div>' +
-      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + kindTag(e) + noteLine(e) +
+      '<div class="sub">' + esc(sub) + '</div><div class="sub">' + esc(e.by + ' · ' + e.time) + '</div>' + steelTags(e) + kindTag(e) + noteLine(e) +
       '<div class="acts" style="align-items:center"><span>$</span><input data-cost="' + esc(e.id) + '" inputmode="decimal" value="' + esc(shown) + '" placeholder="0.00" style="flex:1;min-height:42px">' +
       '<span style="font-size:14px;white-space:nowrap">per ' + esc(per) + '</span><button class="ghost" data-savecost="' + esc(e.id) + '">Save</button></div>' +
       (area ? areaChips() +
@@ -634,7 +655,7 @@ function entryFeet(e) {
 function coilSummary() {
   var g = {};
   pool().forEach(function (e) {
-    if (e.cat !== 'Steel' || e.shape !== 'Coil') return;
+    if (e.cat !== 'Steel' || e.shape !== 'Coil' || !picked(e, S.shp, S.mat)) return;
     var k = [e.grade || '?', e.gauge || (e.thk ? (+e.thk).toFixed(4) + '"' : '?'), (e.w || '?') + '" wide'].join(' · ');
     var x = g[k] || (g[k] = { lb: 0, ft: 0, n: 0 });
     x.n++; x.lb += +e.weight || 0; x.ft += entryFeet(e);
@@ -731,7 +752,7 @@ function mergeTagText(o) {
     var tn = parseThk(f.gauge, f.grade); f.act = o.thk; if (!(Math.abs(o.thk / tn - 1) < 0.1)) f.gauge = thkName(+o.thk, f.grade);
     got.push('actual ' + o.thk + '" (' + f.gauge + ')');
   } else if (o.thk) { f.gauge = o.thk; got.push(o.thk + '" thick'); } else if (o.gauge && !f.gauge) { f.gauge = o.gauge; got.push(o.gauge); }
-  if (o.w && !f.w) { f.w = o.w; got.push(o.w + '" wide'); }
+  if (o.w && !f.w && !(f.shape === 'Coil' && +o.w > 60)) { f.w = o.w; got.push(o.w + '" wide'); }
   if (o.l && !f.l && f.shape !== 'Coil') { f.l = o.l; got.push(o.l + '" long'); }
   if (o.weight && !f.weight) { f.weight = o.weight; f.weightManual = true; got.push(o.weight + ' lb'); }
   if (o.qty && !f.qty) { f.qty = o.qty; got.push(o.qty + ' pcs'); }
@@ -1016,6 +1037,67 @@ function readBars(c) {
 function ocrRead(c, psm) {
   return ocrReady().then(function (w) { return w.setParameters({ tessedit_pageseg_mode: psm }).then(function () { return w.recognize(c, {}, { blocks: true, text: true }); }); }).then(function (r) { return r.data; });
 }
+// Where on the picture the print is, so it can be read again up close.
+function printBox(data) {
+  var ws = []; eachWord(data, function (w) { if (w.confidence > 70 && /[A-Z0-9]{3}/i.test(w.text)) ws.push(w.bbox); });
+  if (ws.length < 4) return null;
+  var at = function (k, p) { var a = ws.map(function (b) { return b[k]; }).sort(function (x, y) { return x - y; }); return a[Math.round((a.length - 1) * p)]; };
+  return { n: ws.length, x0: at('x0', 0), x1: at('x1', 1), y0: at('y0', 0), y1: at('y1', 1) };
+}
+function eachWord(data, f) { (data.blocks || []).forEach(function (b) { b.paragraphs.forEach(function (p) { p.lines.forEach(function (l) { l.words.forEach(f); }); }); }); }
+function cutOut(big, deg, b, wide) {
+  var w = b.x1 - b.x0, h = b.y1 - b.y0, x0 = Math.max(0, b.x0 - w * 0.1), x1 = Math.min(b.cw, b.x1 + w * 0.1), y0 = Math.max(0, b.y0 - h * 0.15), y1 = Math.min(b.ch, b.y1 + h * 0.45);
+  var t = deg * Math.PI / 180, cs = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t)), k = b.cw / (big.width * cs + big.height * sn), z = wide / (x1 - x0), o = document.createElement('canvas'), x;
+  o.width = wide; o.height = Math.round((y1 - y0) * z); x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height);
+  x.translate((b.cw / 2 - x0) * z, (b.ch / 2 - y0) * z); x.rotate(t); x.scale(k * z, k * z); x.drawImage(big, -big.width / 2, -big.height / 2); return o;
+}
+// The GAUGE, PIECES and WEIGHT boxes on a tag: the number stands under or beside the word, up to where the next box starts.
+function tagCells(data, wide) {
+  var hit = {}, out = { n: 0 }, near = function (a, b) { return a && b && Math.abs(a.y0 - b.y0) < wide * 0.04 && b.x0 > a.x1; };
+  eachWord(data, function (w) { var t = String(w.text).toUpperCase().replace(/[^A-Z]/g, ''); if (/^(PIECES|WEIGHT|CUSTOMER|GAUGE|WIDTH)$/.test(t) && !hit[t]) hit[t] = w.bbox; });
+  var put = function (k, a, x1, tall) { out[k] = { x0: (a.x1 + wide * 0.004) / wide, x1: x1 / wide - 0.012, y: Math.max(0, a.y0 / wide), tall: tall }; out.n++; };
+  if (near(hit.PIECES, hit.WEIGHT)) { put('qty', hit.PIECES, hit.WEIGHT.x0, 0.075); put('weight', hit.WEIGHT, near(hit.WEIGHT, hit.CUSTOMER) ? hit.CUSTOMER.x0 : hit.WEIGHT.x0 + (hit.WEIGHT.x0 - hit.PIECES.x0) * 1.15, 0.075); }
+  if (hit.GAUGE) put('thk', { x1: hit.GAUGE.x0, y0: hit.GAUGE.y0 }, near(hit.GAUGE, hit.WIDTH) ? hit.WIDTH.x0 : hit.GAUGE.x0 + wide * 0.14, 0.06);
+  else if (hit.PIECES) put('thk', { x1: hit.PIECES.x0 - wide * 0.004, y0: hit.PIECES.y0 - wide * 0.055 }, hit.PIECES.x0 + wide * 0.137, 0.046); // on this kind of tag the gauge stands right above
+  return out.n ? out : null;
+}
+// Every separate piece of dark print in part of a picture.
+function inkParts(cut, X, Y, w, h) {
+  var d = cut.getContext('2d').getImageData(X, Y, w, h), p = d.data, id = new Int32Array(w * h), parts = [], st, i;
+  for (i = 0; i < w * h; i++) if (!id[i] && p[i * 4] < 140) {
+    var c = { x0: w, x1: 0, y0: h, y1: 0 }, n = parts.push(c); id[i] = n; st = [i];
+    while (st.length) { var j = st.pop(), a = j % w, b = (j - a) / w; if (a < c.x0) c.x0 = a; if (a > c.x1) c.x1 = a; if (b < c.y0) c.y0 = b; if (b > c.y1) c.y1 = b;
+      var q = [a > 0 ? j - 1 : -1, a < w - 1 ? j + 1 : -1, j - w, j + w]; for (var m = 0; m < 4; m++) { var k = q[m]; if (k >= 0 && k < w * h && !id[k] && p[k * 4] < 140) { id[k] = n; st.push(k); } } }
+  }
+  return { d: d, id: id, parts: parts };
+}
+// Rows of 5 to 9 big digits side by side, the biggest first: the tag number.
+function bigRows(cut) {
+  var k = inkParts(cut, 0, 0, cut.width, cut.height), wide = cut.width, rows = [];
+  k.parts.map(function (c, i) { return { n: i + 1, x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, h: c.y1 - c.y0 + 1, w: c.x1 - c.x0 + 1, y: (c.y0 + c.y1) / 2 }; })
+    .filter(function (c) { return c.h > wide * 0.035 && c.h < wide * 0.2 && c.w < c.h && c.w > c.h * 0.15; }).sort(function (a, b) { return a.x0 - b.x0; }).forEach(function (c) {
+      var r = rows.filter(function (r) { var l = r[r.length - 1]; return Math.abs(c.h / l.h - 1) < 0.15 && Math.abs(c.y - l.y) < l.h * 0.25 && c.x0 - l.x1 < l.h * 0.7 && c.x0 > l.x0 + l.w * 0.5; })[0]; if (r) r.push(c); else rows.push([c]); });
+  return rows.filter(function (r) { return r.length >= 5 && r.length <= 9; }).sort(function (a, b) { return b[0].h - a[0].h; }).slice(0, 3).map(function (r) {
+    var x0 = r[0].x0, x1 = r[r.length - 1].x1, y0 = Math.min.apply(null, r.map(function (c) { return c.y0; })), y1 = Math.max.apply(null, r.map(function (c) { return c.y1; })), w = x1 - x0 + 1, h = y1 - y0 + 1, set = {}, g = document.createElement('canvas'), gx, im, a, b;
+    r.forEach(function (c) { set[c.n] = 1; }); g.width = w; g.height = h; gx = g.getContext('2d'); im = gx.createImageData(w, h);
+    for (b = 0; b < h; b++) for (a = 0; a < w; a++) { var j = (b + y0) * wide + a + x0, q = (b * w + a) * 4, v = set[k.id[j]] ? k.d.data[j * 4] : 255; im.data[q] = im.data[q + 1] = im.data[q + 2] = v; im.data[q + 3] = 255; }
+    gx.putImageData(im, 0, 0); var z = 48 / r[0].h, o = document.createElement('canvas'), x; o.width = Math.round(w * z) + 40; o.height = Math.round(h * z) + 24; x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.imageSmoothingQuality = 'high'; x.drawImage(g, 20, 12, o.width - 40, o.height - 24); o.size = r[0].h; return o; });
+}
+// Cuts one box out and keeps only its digits: the ruled lines, the small print and the bars around them go.
+function digitsOnly(cut, q) {
+  var X = Math.max(0, Math.round(q.x0 * cut.width)), Y = Math.round(q.y * cut.width), w = Math.round((q.x1 - q.x0) * cut.width), h = Math.min(cut.height - Y, Math.round(cut.width * q.tall));
+  if (w < 20 || h < 20) return null;
+  var k0 = inkParts(cut, X, Y, w, h), d = k0.d, p = d.data, id = k0.id, parts = k0.parts, i;
+  var ok = parts.map(function (c) { var cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return c.y0 > 0 && c.y1 < h - 1 && ch > h * 0.2 && ch < h * 0.75 && cw < ch * 1.1 && cw > ch * 0.12 ? ch : 0; }), top = Math.max.apply(null, ok.concat(0));
+  if (!top) return null;
+  var row = parts.filter(function (c, k) { return ok[k] >= top * 0.8; }).map(function (c) { return (c.y0 + c.y1) / 2; }).sort(function (a, b) { return a - b; }), mid = row[0]; // the digits stand above their bars
+  var keep = parts.map(function (c, k) { return ok[k] >= top * 0.8 && Math.abs((c.y0 + c.y1) / 2 - mid) < top * 0.45; }), g = document.createElement('canvas');
+  g.width = w; g.height = h; for (i = 0; i < w * h; i++) if (!(id[i] && keep[id[i] - 1])) p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 255;
+  g.getContext('2d').putImageData(d, 0, 0);
+  var z = 44 / top, o = document.createElement('canvas'), y0 = Math.max(0, mid - top * 0.8), y1 = Math.min(h, mid + top * 0.8);
+  o.width = Math.round(w * z) + 40; o.height = Math.round((y1 - y0) * z) + 20; var x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.imageSmoothingQuality = 'high';
+  x.drawImage(g, 0, y0, w, y1 - y0, 20, 10, o.width - 40, o.height - 20); return o;
+}
 // The tag number is the biggest number printed on a tag. Read this way it can be wrong, so it is only offered, never filled in.
 function bigNumbers(data, votes) {
   var hs = [];
@@ -1023,7 +1105,7 @@ function bigNumbers(data, votes) {
   hs.sort(function (a, b) { return a - b; });
   var usual = hs[Math.floor(hs.length / 2)] || 0;
   (data.blocks || []).forEach(function (b) { b.paragraphs.forEach(function (p) { p.lines.forEach(function (l) { l.words.forEach(function (w) {
-    var t = String(w.text).toUpperCase().replace(/[.,~:;'"]+$/, ''), h = w.bbox.y1 - w.bbox.y0;
+    var t = String(w.text).toUpperCase().replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, ''), h = w.bbox.y1 - w.bbox.y0;
     if (w.confidence < 60 || h < usual * 1.8 || !/^\d{5,7}(-[A-Z0-9]{1,3})?$/.test(t)) return;
     var v = votes[t] || (votes[t] = { t: t, h: 0, n: 0 }); v.h = Math.max(v.h, h); v.n += w.confidence / 100;
   }); }); }); });
@@ -1036,12 +1118,18 @@ function bestGuesses(votes) {
 // Numbers read from print are only believed when they are proven: pieces x size x thickness comes out at the weight on the tag,
 // or the same number was read at least twice (these tags print most things two or three times). A blank is better than a wrong number.
 function tagFacts() {
-  var seen = { size: {}, qty: {}, weight: {}, grade: {}, heat: {}, supplier: {} }, coil = 0;
+  var seen = { size: {}, qty: {}, weight: {}, grade: {}, heat: {}, supplier: {}, gauge: {}, slit: {}, thk: {} }, coil = 0, near = false;
   var add = function (k, v, by) { if (v != null && v !== '') seen[k][v] = (seen[k][v] || 0) + (by || 1); };
   var all = function (u, re, f) { var m, r = new RegExp(re.source, 'g'); while ((m = r.exec(u))) { f(m); if (!m[0].length) r.lastIndex++; } };
   var okSize = function (t, w, l) { return t >= 0.012 && t <= 1.1 && w >= 3 && w <= 120 && l >= 12 && l <= 480; };
   var twice = function (k) { var b = Object.keys(seen[k]).sort(function (x, y) { return seen[k][y] - seen[k][x]; }); return b.length && seen[k][b[0]] >= 2 && !(b[1] && seen[k][b[1]] === seen[k][b[0]]) ? b[0] : ''; };
   return {
+    // Reading the same print again up close makes the same mistake twice, so from here on a sheet's numbers need the weight to prove them.
+    closeUp: function () { near = true; },
+    // One box on the tag, read by itself: PIECES, WEIGHT.
+    cell: function (k, text) { if (k === 'tag') return; if (k === 'thk') { var c = String(text).replace(/[^\dO]/g, '').replace(/O/g, '0').match(/^0?(0\d{3})$/); if (c) add('thk', +('.' + c[1]), 2); return; } var m = String(text).replace(/(\d), ?(\d{3})\b/, '$1$2').match(/(?:^|[^\d.])(\d{1,5})(?![\d.])/), v = m ? +m[1] : 0; if (k === 'qty' ? v >= 1 && v <= 999 : v >= 100 && v <= 60000) add(k, v); },
+    // What tells a coil from a sheet: "16GA X 3.80" and nothing after it, or the word COIL.
+    coil: function () { return coil > 0 && !Object.keys(seen.size).length; },
     read: function (text) {
       var u = String(text).toUpperCase().replace(/[“”″’']/g, '"').replace(/[ \t]+/g, ' ').replace(/(\d), (\d{3})\b/g, '$1,$2'), o = parseTagText(text);
       if (o.coil) coil++;
@@ -1055,17 +1143,31 @@ function tagFacts() {
       if (o.grade && !/SS$/.test(o.grade)) add('grade', o.grade);
       all(u, /HEAT ?(?:NO\.?|#)?[: -]*([A-Z]{0,4}\/?[A-Z0-9]{5,12})/, function (m) { if (/\d{2}/.test(m[1])) add('heat', m[1]); });
       if (o.supplier) add('supplier', o.supplier, 2);
+      // Slit coil: the width stands alone after the gauge. Quotes and spots get read as the point.
+      all(u, /(?:^|\D)(\d{1,2}) ?GA ?X ?(\d{1,2})[." ]{1,2}(\d{2,3})(?!\d)(?! ?"* ?X)/, function (m) { if (+m[1] >= 7 && +m[1] <= 26 && +(m[2] + '.' + m[3]) >= 1) { coil++; add('gauge', +m[1]); add('slit', +(m[2] + '.' + m[3])); } });
+      all(u, /(?:^|[^\d])[0O]?[.,]? ?([0O]\d{3})[^\dA-Z\-]{1,4}(\d{1,2})[." ]{1,2}(\d{2,3})(?!\d)/, function (m) { var w = +(m[2] + '.' + m[3]); if (seen.slit[w]) add('slit', w); });
+      all(u, /(?:^|[^\dA-Z\-])[0O]?[.,]? ?([0O]\d{3})(?![\dA-Z\-])/, function (m) { add('thk', +('.' + m[1].replace(/O/g, '0'))); });
+      all(u, /WEIGHT[^\d\n]*(?:CUSTOMER PART NO)?[^\d\n]*\n[^\n]{0,14}?(?:^|\D)(\d{1,3})\D{1,4}(\d{3,5})(?= ?\D? ?\d{4,6}-)/, function (m) { if (!seen.weight[+m[2]]) add('weight', +m[2]); });
     },
     proven: function () {
       var o = { grade: twice('grade'), heat: twice('heat'), supplier: twice('supplier') }, d = DENSITY[o.grade] || 0.285, best = null;
-      if (coil) return Object.assign(o, { coil: true, weight: twice('weight') });
+      if (coil && !Object.keys(seen.size).length) {
+        o.coil = true; o.weight = twice('weight'); o.qty = twice('qty'); o.w = twice('slit');
+        // The measured thickness is only believed when it fits the gauge on the same tag.
+        var ga = twice('gauge'), want = ga && gaugeTable(o.grade)[ga], fit = want ? Object.keys(seen.thk).filter(function (t) { return Math.abs(t / want - 1) < 0.1; }).sort(function (a, b) { return seen.thk[b] - seen.thk[a]; }) : [];
+        if (fit.length && seen.thk[fit[0]] >= 3 && !(fit[1] && seen.thk[fit[1]] === seen.thk[fit[0]])) o.thk = fit[0]; else if (ga) o.gauge = ga + ' ga';
+        o.sure = !!(o.thk && o.w && o.weight && o.qty);
+        return o;
+      }
       Object.keys(seen.size).forEach(function (z) { var a = z.split('x'); Object.keys(seen.qty).forEach(function (q) { Object.keys(seen.weight).forEach(function (w) {
         var off = Math.abs(a[0] * a[1] * a[2] * q * d / w - 1), n = seen.size[z] + seen.qty[q] + seen.weight[w];
         if (off < 0.06 && (!best || n > best.n || (n === best.n && off < best.off))) best = { n: n, off: off, z: a, q: q, w: w };
       }); }); });
       var z = best ? best.z : (twice('size') || '').split('x');
       if (z.length === 3) { o.thk = z[0]; o.w = z[1]; o.l = z[2]; }
-      o.qty = best ? best.q : twice('qty'); o.weight = best ? best.w : twice('weight'); o.sure = !!best;
+      o.qty = best ? best.q : near ? '' : twice('qty'); o.weight = best ? best.w : near ? '' : twice('weight');
+      if (near && !best) o.thk = o.w = o.l = '';
+      if (near && (seen.heat[o.heat] < 3 || /\dO|O\d|CO\d/.test(o.heat))) o.heat = ''; o.sure = !!best;
       return o;
     }
   };
@@ -1104,20 +1206,57 @@ function readTagPhoto(file) {
     var tries = lean == null ? [[tilt(clean), '3'], [0, '11'], [-6, '11'], [6, '11']] : [[lean, '3'], [lean, '11'], [lean + 1.5, '3']], n = 0;
     var step = function () {
       if (!mine()) return;
-      var t = tries[n++]; if (!t) { finish(); return; }
+      var t = tries[n++]; if (!t) { closer(spot, spotTurn); return; }
       var c = turned(clean, t[0]);
       if (bars && n === 1) { var x = c.getContext('2d'); x.fillStyle = '#fff'; bars.forEach(function (q) { x.fillRect(q[0], q[1], q[2], q[3]); }); }
       ocrRead(c, t[1]).then(function (data) {
         if (!mine()) return;
         facts.read(data.text || '');
+        var b = printBox(data); if (b && (!spot || b.n > spot.n)) { b.cw = c.width; b.ch = c.height; spot = b; spotTurn = t[0]; }
+        if (took(data)) { finish(); return; }
+        show(); setTimeout(step, 30);
+      }, finish);
+    };
+    var spot = null, spotTurn = 0;
+    // Fills in what is proven by now. True when there is nothing left to look for.
+    var took = function (data) {
         var o = facts.proven(), fresh = {};
-        ['grade', 'heat', 'supplier', 'coil', 'thk', 'w', 'l', 'qty', 'weight'].forEach(function (k) { if (o[k] && !put[k]) { fresh[k] = o[k]; put[k] = 1; } });
+        ['grade', 'heat', 'supplier', 'coil', 'thk', 'gauge', 'w', 'l', 'qty', 'weight'].forEach(function (k) { if (o[k] && !put[k]) { fresh[k] = o[k]; put[k] = 1; } });
         if (Object.keys(fresh).length) { pull(); txtGot = txtGot.concat(mergeTagText(fresh)); }
         if (!hasTag()) bigNumbers(data, votes);
         var g = bestGuesses(votes)[0];
-        if ((o.sure || (o.coil && o.weight)) && (hasTag() || (g && votes[g].n > 1.5))) { finish(); return; }
-        show(); setTimeout(step, 30);
-      }, finish);
+        if (o.sure && (hasTag() || (g && votes[g].n > 1.5))) return true;
+        return false;
+    };
+    // The tag is often small in the photo. Cut out the part with print on it, from the sharpest picture there is, and read that big.
+    var closer = function (b, deg) {
+      if (!b) { finish(); return; }
+      photoCanvas(file, 3600, function (big) {
+        if (!big || !mine()) { finish(); return; }
+        facts.closeUp();
+        var ways = [[1700, '6'], [2300, '6'], [1700, '11'], [2300, '3'], [2800, '6']], i = 0, box = null;
+        var next = function () {
+          if (!mine()) return;
+          var w = ways[i++]; if (!w) { finish(); return; }
+          var cut = evenLight(cutOut(big, deg, b, w[0]));
+          (i === 1 && !hasTag() ? readBars(cut).then(function (r) { if (mine() && r.length) useBars(r); }, function () {}) : Promise.resolve()).then(function () { return ocrRead(cut, w[1]); }).then(function (data) {
+            if (!mine()) return;
+            facts.read(data.text || '');
+            var c = tagCells(data, cut.width); if (c) box = Object.assign(box || {}, c);
+            var jobs = ['thk', 'qty', 'weight'].filter(function (k) { return box && box[k]; });
+            if (!hasTag() && i <= 2) jobs = jobs.concat(bigRows(cut));
+            var one = function () {
+              if (!mine()) return;
+              var k = jobs.shift(); if (!k) { if (took(data)) finish(); else { show(); setTimeout(next, 30); } return; }
+              var o = k.getContext ? k : digitsOnly(cut, box[k]), size = k.size; if (size) k = 'tag'; if (!o) { one(); return; }
+              if (window.__cell) window.__cell(k, o);
+              ocrRead(o, '7').then(function (d) { if (window.__cellText) window.__cellText(k, d.text); facts.cell(k, d.text || ''); var tn = String(d.text).replace(/\s/g, ''); if (k === 'tag' && /^\d{5,8}$/.test(tn)) { var v = votes[tn] || (votes[tn] = { t: tn, h: 0, n: 0 }); v.h = Math.max(v.h, size); v.n++; } one(); }, one);
+            };
+            one();
+          }, finish);
+        };
+        next();
+      });
     };
     step();
   };
@@ -1205,6 +1344,8 @@ function wire() {
   document.querySelectorAll('[data-stack]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-stack'); S.pickId = S.pickId === k ? '' : k; S.noteId = null; render(); }; });
   document.querySelectorAll('[data-invopen]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-invopen'); S.invOpen = S.invOpen === k ? '' : k; render(); }; });
   document.querySelectorAll('[data-who]').forEach(function (b) { b.onclick = function () { S.who = b.getAttribute('data-who'); render(); }; });
+  document.querySelectorAll('[data-shpick]').forEach(function (b) { b.onclick = function () { S.shp = b.getAttribute('data-shpick'); render(); }; });
+  document.querySelectorAll('[data-mtpick]').forEach(function (b) { b.onclick = function () { S.mat = b.getAttribute('data-mtpick'); render(); }; });
   document.querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { S.lf = b.getAttribute('data-lf'); render(); }; });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
     keep(); var f = S.form, was = isPanel(f); f.item = b.getAttribute('data-pick');
@@ -1287,6 +1428,7 @@ function save() {
   if (S.photoNote === 'Saving photo…') { keep(); S.err = 'One moment, the tag photo is still saving.'; render(); return; }
   var p = payload();
   if (S.cat === 'steel' && !p.shape) { S.err = 'Pick the shape (sheet, tube...).'; render(); return; }
+  if (S.cat === 'steel' && p.shape === 'Coil' && !(parseThk(S.form.gauge, S.form.grade) > 0 && num(S.form.w) > 0)) { S.err = 'Enter the thickness and the width of the coil. Without them nobody can tell what it is for.'; render(); return; }
   if (S.cat === 'steel' && FLAT.indexOf(p.shape) >= 0 && actualBad(S.form)) { S.err = 'The actual thickness does not fit ' + (p.gauge || 'this sheet') + '. Type it in inches like .236, or in mm like 6 mm.'; render(); return; }
   if (S.cat === 'steel' && !(num(p.weight) > 0)) {
     S.err = 'Enter the weight in pounds. Steel with no weight would count as $0.'; render();
@@ -1458,7 +1600,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-6';
+var VERSION = '2026-12-31-7';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
