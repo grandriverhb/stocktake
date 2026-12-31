@@ -81,6 +81,7 @@
   .upd{position:fixed;left:12px;right:12px;top:8px;z-index:30;min-height:48px;border:0;border-radius:10px;background:#1B1F25;color:#fff;font-size:16px;font-weight:600}
   .find{position:relative;margin:10px 0}.find input{min-height:52px;font-size:19px;padding-right:52px}.find button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:22px;color:#59626D}
   .tiles.ga button.none{color:#8A93A0;box-shadow:none}.tiles.ga{margin-bottom:12px}.inv>.note{margin:0 0 12px}.inv .card h3{margin:0 0 4px;font-size:17px}.inv .ln{border-top:1px solid #DDE1E6;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;display:grid;grid-template-columns:1fr auto auto;gap:2px 14px;align-items:baseline;text-align:left;font-size:16px;color:#1A1E23;padding:11px 0;min-height:46px}.inv .ln b{font-variant-numeric:tabular-nums}.inv .ln span:last-child{color:#59626D;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+  .inv .ln.whor{padding:11px 8px}.inv .ln.whor.on{background:#FFF3E0;box-shadow:inset 3px 0 0 #F2A33A;font-weight:700}
   .inv .st{width:100%;border:0;background:#F7F9FA;color:#1A1E23;font-family:inherit;text-align:left;align-items:center;min-height:46px;display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:6px 10px 6px 12px;border-left:3px solid #F2A33A;margin-bottom:5px}.inv .st.on{background:#FFF3E0}.inv .card .card{box-shadow:none;border:1px solid #F2A33A;margin:0 0 10px}.inv .st b{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
   .cats{flex-wrap:nowrap;gap:5px}.cats .chip,.cats .chip.on{padding:0 2px;font-size:14px;min-width:0}
   .tiles.plates{grid-template-columns:repeat(7,1fr);gap:4px}.tiles.plates button{font-size:14px;min-height:50px;padding:2px 0}.tiles.plates button small{font-size:12px}.tiles.three button,.tiles.two button{min-height:44px;font-size:16px}
@@ -308,7 +309,7 @@ function render() {
   if (!DATA.ok) { var noCode = !TOKEN; app.innerHTML = '<header><span class="brand"><span class="df">DF</span><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span></header><main><div class="msg err">' + (noCode ? 'Your personal code is missing. Open the link Hank sent you (it ends in ?t=...), then add that page to your home screen.' : 'This link is not valid. Open the link Hank sent you, or ask him for a new one.') + '</div></main>'; return; }
   var h = '<header><span class="brand"><span class="df">DF</span><span class="ttl"><b>Stock Take</b><small>Colony Custom Metals</small></span></span><span class="who">' + esc(DATA.user.name) + '</span></header>' +
     '<div class="tabs"><button data-tab="count" class="' + (S.tab === 'count' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 16h12M8 12h8M10 8h4"/></svg>' + (S.editing ? 'Edit line' : 'Count') + '</button>' +
-    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>' + (DATA.user.admin ? 'Lines' : 'My lines') + ' (' + DATA.entries.length + ')</button>' + (DATA.user.admin ? '<button data-tab="prices" class="' + (S.tab === 'prices' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16.500 7.500c-1-1.400-2.600-2-4.500-2-2.600 0-4.300 1.200-4.300 3.100 0 4.400 9 2 9 6.600 0 2-1.900 3.300-4.700 3.300-2.300 0-4.100-.8-4.900-2.300"/></svg>Prices</button>' : '') + '</div><main>';
+    '<button data-tab="list" class="' + (S.tab === 'list' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>' + 'Lines (' + pool().length + ')</button>' + (DATA.user.admin ? '<button data-tab="prices" class="' + (S.tab === 'prices' ? 'on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M16.500 7.500c-1-1.400-2.600-2-4.500-2-2.600 0-4.300 1.200-4.300 3.100 0 4.400 9 2 9 6.600 0 2-1.900 3.300-4.700 3.300-2.300 0-4.100-.8-4.900-2.300"/></svg>Prices</button>' : '') + '</div><main>';
   h += S.tab === 'count' ? countView() : S.tab === 'prices' ? pricesView() : listView();
   app.innerHTML = h + '</main>' + (S.bol ? bolView() : '');
   wire();
@@ -399,10 +400,10 @@ function underFind() {
   if (S.inv) return invSwitch() + '<div class="inv">' + invView() + '</div>';
   var t = DATA.totals || {}, h = invSwitch() + '<div class="tot">';
   DATA.categories.forEach(function (c) { h += '<div>' + esc(c.name) + '<b>' + (t[c.code] || 0) + '</b></div>'; });
-  h += '</div>' + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
-  if (!DATA.entries.length) h += '<div class="msg">Nothing counted yet.</div>';
+  h += '</div>' + onlyMine() + whoView() + coilSummary() + '<button class="ghost" id="reload">Refresh</button><div style="height:10px"></div>';
+  if (!pool().length) h += '<div class="msg">Nothing counted yet.</div>';
   var lf = S.lf || ''; h += '<div class="chips one" style="margin-bottom:10px">' + [['', 'Everything'], ['dp', 'DuroPen steel'], ['own', 'Custom jobs']].map(function (p) { return '<button class="chip' + (lf === p[0] ? ' on' : '') + '" data-lf="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div><div class="cards">';
-  h += DATA.entries.filter(function (e) { return !lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e); }).map(lineCard).join('');
+  h += pool().filter(function (e) { return (!S.who || e.by === S.who) && (!lf || e.cat === 'Steel' && (lf === 'dp') === !!dpName(e)); }).map(lineCard).join('');
   return h + '</div>';
 }
 function lineCard(e) {
@@ -417,9 +418,16 @@ function lineCard(e) {
 function mine(e) { return DATA.user.admin || e.by === DATA.user.name; }
 // Everybody's lines. Someone who isn't an admin gets the others' without prices, and can't change them.
 function pool() { return DATA.all ? DATA.entries.concat(DATA.all.filter(function (e) { return e.by !== DATA.user.name; })) : DATA.entries; }
+// Who counted what. Everybody sees everybody's; a tap shows one person's lines.
+function whoView() {
+  var by = {}, tot = { n: 0, lb: 0 }; pool().forEach(function (e) { var x = by[e.by] = by[e.by] || { n: 0, lb: 0 }, w = e.cat === 'Steel' ? num(e.weight) || 0 : 0; x.n++; x.lb += w; tot.n++; tot.lb += w; });
+  var names = Object.keys(by).sort(function (a, b) { return by[b].n - by[a].n; }); if (S.who && !by[S.who]) S.who = ''; if (!names.length) return '';
+  var row = function (k, name, x) { return '<button class="ln whor' + ((S.who || '') === k ? ' on' : '') + '" data-who="' + esc(k) + '" aria-pressed="' + ((S.who || '') === k) + '"><span>' + esc(name) + '</span><b>' + x.n + (x.n === 1 ? ' line' : ' lines') + '</b><span>' + lbs(x.lb) + '</span></button>'; };
+  return '<div class="inv"><div class="card"><div class="top"><h3>Who counted what</h3></div>' + row('', 'Everyone', tot) + names.map(function (k) { return row(k, k + (k === DATA.user.name ? ' (you)' : ''), by[k]); }).join('') + '</div></div>';
+}
 function onlyMine() { return DATA.user.admin || DATA.all ? '' : '<div class="msg note">This shows your own lines only.</div>'; }
 function findBox() { return '<div class="find"><input id="q" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" aria-label="Look up a stock number" placeholder="Look up a stock number" value="' + esc(S.q || '') + '">' + '<button id="qx" aria-label="Clear"' + (S.q ? '' : ' style="display:none"') + '>✕</button>' + '</div>'; }
-function invSwitch() { return '<div class="kind" style="margin:0 0 12px"><button class="' + (S.inv ? '' : 'on') + '" data-inv="">' + (DATA.user.admin ? 'All lines' : 'My lines') + '</button><button class="' + (S.inv ? 'on' : '') + '" data-inv="1">Stock by gauge</button></div>'; }
+function invSwitch() { return '<div class="kind" style="margin:0 0 12px"><button class="' + (S.inv ? '' : 'on') + '" data-inv="">' + 'All lines</button><button class="' + (S.inv ? 'on' : '') + '" data-inv="1">Stock by gauge</button></div>'; }
 function plain(x) { return String(x == null ? '' : x).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 // "12" finds L-0012 first, then any tag with 12 in it, then heat numbers, items and suppliers.
 function foundLines(q) {
@@ -600,7 +608,7 @@ function entryFeet(e) {
 }
 function coilSummary() {
   var g = {};
-  DATA.entries.forEach(function (e) {
+  pool().forEach(function (e) {
     if (e.cat !== 'Steel' || e.shape !== 'Coil') return;
     var k = [e.grade || '?', e.gauge || (e.thk ? (+e.thk).toFixed(4) + '"' : '?'), (e.w || '?') + '" wide'].join(' · ');
     var x = g[k] || (g[k] = { lb: 0, ft: 0, n: 0 });
@@ -1157,7 +1165,7 @@ function applyScan(text) {
 window.__applyScan = applyScan;
 
 function wire() {
-  document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { keep(); S.tab = b.getAttribute('data-tab'); S.err = ''; render(); }; });
+  document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { keep(); S.tab = b.getAttribute('data-tab'); S.err = ''; render(); if (S.tab === 'list') reload(); }; });
   document.querySelectorAll('[data-cat]').forEach(function (b) { b.onclick = function () { keep(); S.cat = b.getAttribute('data-cat'); S.form = { loc: S.form.loc }; S.last = null; S.err = ''; render(); }; });
   ['shape', 'grade', 'unit'].forEach(function (k) {
     document.querySelectorAll('[data-' + k + ']').forEach(function (b) { b.onclick = function () { keep(); S.form[k] = b.getAttribute('data-' + k); if (k === 'shape') shapeDefaults(); if (k !== 'unit') S.form.weightManual = false; render(); }; });
@@ -1170,6 +1178,7 @@ function wire() {
   document.querySelectorAll('[data-invga]').forEach(function (b) { b.onclick = function () { S.ga = b.getAttribute('data-invga'); S.invOpen = ''; render(); }; });
   document.querySelectorAll('[data-stack]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-stack'); S.pickId = S.pickId === k ? '' : k; S.noteId = null; render(); }; });
   document.querySelectorAll('[data-invopen]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-invopen'); S.invOpen = S.invOpen === k ? '' : k; render(); }; });
+  document.querySelectorAll('[data-who]').forEach(function (b) { b.onclick = function () { S.who = b.getAttribute('data-who'); render(); }; });
   document.querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { S.lf = b.getAttribute('data-lf'); render(); }; });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
     keep(); var f = S.form, was = isPanel(f); f.item = b.getAttribute('data-pick');
@@ -1416,8 +1425,14 @@ function reload() {
   }, function () { say('No answer. Tap to try again'); });
 }
 
+// While the lines are open, look for other people's work every 20 seconds.
+setInterval(function () { if (DATA.ok && !document.hidden && S.tab === 'list' && !S.q && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0))) quiet(); }, 20000);
+function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
+  var was = JSON.stringify([DATA.entries, DATA.all]); if (JSON.stringify([x.entries, x.all]) === was) return; DATA.entries = x.entries; DATA.all = x.all; DATA.totals = x.totals;
+  if (S.tab === 'list' && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
+
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-4';
+var VERSION = '2026-12-31-5';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
