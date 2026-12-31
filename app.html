@@ -79,7 +79,7 @@
   .upd{position:fixed;left:12px;right:12px;top:8px;z-index:30;min-height:48px;border:0;border-radius:10px;background:#1B1F25;color:#fff;font-size:16px;font-weight:600}
   .find{position:relative;margin:10px 0}.find input{min-height:52px;font-size:19px;padding-right:52px}.find button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:22px;color:#59626D}
   .tiles.ga button.none{color:#8A93A0;box-shadow:none}.tiles.ga{margin-bottom:12px}.inv>.note{margin:0 0 12px}.inv .card h3{margin:0 0 4px;font-size:17px}.inv .ln{border-top:1px solid #DDE1E6;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;display:grid;grid-template-columns:1fr auto auto;gap:2px 14px;align-items:baseline;text-align:left;font-size:16px;color:#1A1E23;padding:11px 0;min-height:46px}.inv .ln b{font-variant-numeric:tabular-nums}.inv .ln span:last-child{color:#59626D;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
-  .inv .st{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:6px 0 6px 12px;border-left:3px solid #F2A33A;margin-bottom:4px}.inv .st b{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+  .inv .st{width:100%;border:0;background:#F7F9FA;color:#1A1E23;font-family:inherit;text-align:left;align-items:center;min-height:46px;display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:6px 10px 6px 12px;border-left:3px solid #F2A33A;margin-bottom:5px}.inv .st.on{background:#FFF3E0}.inv .card .card{box-shadow:none;border:1px solid #F2A33A;margin:0 0 10px}.inv .st b{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
   .cats{flex-wrap:nowrap;gap:5px}.cats .chip,.cats .chip.on{padding:0 2px;font-size:14px;min-width:0}
   .tiles.plates{grid-template-columns:repeat(7,1fr);gap:4px}.tiles.plates button{font-size:14px;min-height:50px;padding:2px 0}.tiles.plates button small{font-size:12px}.tiles.three button,.tiles.two button{min-height:44px;font-size:16px}
 </style>
@@ -461,7 +461,7 @@ function invView() {
   return h + Object.keys(kinds).sort().map(function (k) { var z = kinds[k];
     return '<div class="card"><div class="top"><h3>' + esc(k) + '</h3><span>' + lbs(z.lb) + '</span></div>' + Object.keys(z.sizes).sort(function (a, b) { return z.sizes[b].lb - z.sizes[a].lb; }).map(function (size) {
       var s = z.sizes[size], id = k + '|' + size, open = S.invOpen === id; return '<button class="ln" data-invopen="' + esc(id) + '" aria-expanded="' + open + '"><span>' + (open ? '▾ ' : '▸ ') + esc(size) + '</span><b>' + esc(pcs(s.lines[0], s.n)) + '</b><span>' + lbs(s.lb) + '</span></button>' +
-        (open ? s.lines.map(function (e) { return '<div class="st"><span><b>' + esc(e.stock || 'No number') + '</b>' + (e.loc ? ' · ' + esc(e.loc) : '') + '</span><span>' + esc(pcs(e, num(e.qty) || 0)) + ' · ' + lbs(num(e.weight) || 0) + '</span></div>'; }).join('') : ''); }).join('') + '</div>'; }).join('') + '<button class="ghost" id="reload">Refresh</button>';
+        (open ? s.lines.map(function (e) { var sel = S.pickId === e.id; return '<button class="st' + (sel ? ' on' : '') + '" data-stack="' + esc(e.id) + '" aria-expanded="' + sel + '"><span><b>' + esc(e.stock || 'No number') + '</b>' + (e.loc ? ' · ' + esc(e.loc) : '') + '</span><span>' + esc(pcs(e, num(e.qty) || 0)) + ' · ' + lbs(num(e.weight) || 0) + '</span></button>' + (sel ? lineCard(e) + (mine(e) ? '' : '<div class="hint" style="margin:-4px 0 10px 12px">' + esc(e.by) + ' counted this one. He or an admin can change it.</div>') : ''); }).join('') : ''); }).join('') + '</div>'; }).join('') + '<button class="ghost" id="reload">Refresh</button>';
 }
 
 // ---------- group prices: one price for every line of the same material ----------
@@ -1166,6 +1166,7 @@ function wire() {
   var qx = document.getElementById('qx'); if (qx) qx.onclick = function () { qi.value = ''; qi.oninput(); qi.focus(); };
   document.querySelectorAll('[data-inv]').forEach(function (b) { b.onclick = function () { S.inv = !!b.getAttribute('data-inv'); render(); if (S.inv) reload(); }; });
   document.querySelectorAll('[data-invga]').forEach(function (b) { b.onclick = function () { S.ga = b.getAttribute('data-invga'); S.invOpen = ''; render(); }; });
+  document.querySelectorAll('[data-stack]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-stack'); S.pickId = S.pickId === k ? '' : k; S.noteId = S.useId = null; render(); }; });
   document.querySelectorAll('[data-invopen]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-invopen'); S.invOpen = S.invOpen === k ? '' : k; render(); }; });
   document.querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { S.lf = b.getAttribute('data-lf'); render(); }; });
   document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
@@ -1388,7 +1389,7 @@ function reload() {
 }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-2';
+var VERSION = '2026-12-31-3';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !S.useId && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
