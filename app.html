@@ -696,6 +696,9 @@ function openScanner() {
 }
 // Plain-number S codes (serial no.) go first, so a tag no. with letters wins.
 function scanRank(x) { var m = String(x).match(/^[34]?S\s*(.+)$/i); if (!m) return 1; return /[A-Z]/i.test(m[1]) ? 3 : 0; }
+// How sure a barcode is the tag number. 4: S code with letters (S2T3617791). 3: no S, but a license plate (000248662787) or with letters (876287-C).
+// 2: S and plain numbers (S1568728). 1: bare numbers: the tag on a Block Steel sheet, but the coil no. or heat no. on a slit coil tag.
+function tagRank(v, s) { return s ? (/[A-Z]/i.test(v) ? 4 : 2) : /[A-Z]/i.test(v) || /^00\d{8,}$/.test(v) ? 3 : 1; }
 function shrinkPhoto(file, max, cb) {
   var url = URL.createObjectURL(file), img = new Image();
   img.onload = function () {
@@ -1000,10 +1003,10 @@ function maskedPhoto(file, res, max, cb) {
 }
 
 // ---------- cleaning up a tag photo: even out light and shadow, straighten a tilted tag ----------
-function photoCanvas(file, max, cb) {
-  var url = URL.createObjectURL(file), img = new Image();
-  img.onload = function () { var s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
-    c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); cb(c); };
+function photoCanvas(file, max, cb, quarter) { // quarter: how many quarter turns to the right stand the tag upright
+  var url = URL.createObjectURL(file), img = new Image(), q = quarter || 0;
+  img.onload = function () { var s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'), w = Math.round(img.width * s), h = Math.round(img.height * s), x = c.getContext('2d');
+    c.width = q % 2 ? h : w; c.height = q % 2 ? w : h; x.translate(c.width / 2, c.height / 2); x.rotate(q * Math.PI / 2); x.drawImage(img, -w / 2, -h / 2, w, h); URL.revokeObjectURL(url); cb(c); };
   img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
   img.src = url;
 }
@@ -1054,6 +1057,23 @@ function printBox(data) {
   var at = function (k, p) { var a = ws.map(function (b) { return b[k]; }).sort(function (x, y) { return x - y; }); return a[Math.round((a.length - 1) * p)]; };
   return { n: ws.length, x0: at('x0', 0), x1: at('x1', 1), y0: at('y0', 0), y1: at('y1', 1) };
 }
+// A phone held flat over a tag often saves the photo sideways. Barcodes read at any angle, print only upright.
+// dirs: which way each barcode runs, in degrees. One small barcode on a coil tag is printed upside down, so a split vote is settled by reading the print.
+function whichWay(clean, dirs, cb) {
+  var n = [0, 0, 0, 0], tally = [0, 0, 0, 0]; dirs.forEach(function (d) { n[((Math.round(-d / 90) % 4) + 4) % 4]++; });
+  var tries = [0, 1, 3, 2].filter(function (q) { return !dirs.length || n[q] || n[(q + 2) % 4]; }).sort(function (a, b) { return n[b] - n[a]; });
+  if (n[0] && n[0] === dirs.length || n[tries[0]] >= n[tries[1]] + 2) { cb(tries[0]); return; }
+  var i = 0, enough = function (q) { return tally[q] >= 8; };
+  var step = function () {
+    var q = tries[i++];
+    if (q == null) { var best = tries.slice().sort(function (a, b) { return tally[b] - tally[a]; })[0]; cb(tally[best] >= 4 && tally[best] >= 2 * tally[tries[0]] ? best : tries[0]); return; }
+    ocrRead(turned(clean, q * 90, Math.min(1, 1400 / Math.max(clean.width, clean.height))), '11').then(function (data) {
+      eachWord(data, function (w) { if (w.confidence > 70 && /[A-Z0-9]{3}/i.test(w.text)) tally[q]++; });
+      if (enough(q)) cb(q); else setTimeout(step, 10);
+    }, function () { cb(tries[0]); });
+  };
+  step();
+}
 function eachWord(data, f) { (data.blocks || []).forEach(function (b) { b.paragraphs.forEach(function (p) { p.lines.forEach(function (l) { l.words.forEach(f); }); }); }); }
 function cutOut(big, deg, b, wide) {
   var w = b.x1 - b.x0, h = b.y1 - b.y0, x0 = Math.max(0, b.x0 - w * 0.1), x1 = Math.min(b.cw, b.x1 + w * 0.1), y0 = Math.max(0, b.y0 - h * 0.15), y1 = Math.min(b.ch, b.y1 + h * 0.45);
@@ -1064,7 +1084,7 @@ function cutOut(big, deg, b, wide) {
 // The GAUGE, PIECES and WEIGHT boxes on a tag: the number stands under or beside the word, up to where the next box starts.
 function tagCells(data, wide) {
   var hit = {}, out = { n: 0 }, near = function (a, b) { return a && b && Math.abs(a.y0 - b.y0) < wide * 0.04 && b.x0 > a.x1; };
-  eachWord(data, function (w) { var t = String(w.text).toUpperCase().replace(/[^A-Z]/g, ''); if (/^(PIECES|WEIGHT|CUSTOMER|GAUGE|WIDTH)$/.test(t) && !hit[t]) hit[t] = w.bbox; });
+  eachWord(data, function (w) { var t = String(w.text).toUpperCase().replace(/[^A-Z]/g, '').replace(/^P?IECES?$/, 'PIECES').replace(/^WEIGHT?$/, 'WEIGHT'); if (/^(PIECES|WEIGHT|CUSTOMER|GAUGE|WIDTH)$/.test(t) && !hit[t]) hit[t] = w.bbox; });
   var put = function (k, a, x1, tall) { out[k] = { x0: (a.x1 + wide * 0.004) / wide, x1: x1 / wide - 0.012, y: Math.max(0, a.y0 / wide), tall: tall }; out.n++; };
   if (near(hit.PIECES, hit.WEIGHT)) { put('qty', hit.PIECES, hit.WEIGHT.x0, 0.075); put('weight', hit.WEIGHT, near(hit.WEIGHT, hit.CUSTOMER) ? hit.CUSTOMER.x0 : hit.WEIGHT.x0 + (hit.WEIGHT.x0 - hit.PIECES.x0) * 1.15, 0.075); }
   if (hit.GAUGE) put('thk', { x1: hit.GAUGE.x0, y0: hit.GAUGE.y0 }, near(hit.GAUGE, hit.WIDTH) ? hit.WIDTH.x0 : hit.GAUGE.x0 + wide * 0.14, 0.06);
@@ -1146,7 +1166,10 @@ function tagFacts() {
       all(u, /(\d?\.\d{2,4})"* ?(?:NOM\.?)? ?X ?(\d{1,3}(?:\.\d+)?)"* ?X ?(\d{2,3}(?:\.\d+)?)/, function (m) { if (okSize(tnum(m[1]), tnum(m[2]), tnum(m[3]))) add('size', [tnum(m[1]), tnum(m[2]), tnum(m[3])].join('x')); });
       if (o.thk && o.w && o.l && okSize(+o.thk, +o.w, +o.l) && !seen.size[[+o.thk, +o.w, +o.l].join('x')]) add('size', [+o.thk, +o.w, +o.l].join('x'));
       all(u, /(?:^|[^\d,.])(\d{1,2},\d{3}|\d{2,5})(?:\.\d+)? ?LBS?\b/, function (m) { if (tnum(m[1]) >= 100) add('weight', tnum(m[1])); });
-      if (o.weight >= 100 && !seen.weight[+o.weight]) add('weight', +o.weight);
+      var wb = seen.weight[+o.weight] || 0;
+      if (o.weight >= 100 && !wb) add('weight', +o.weight);
+      // WEIGHT 3400 on one line, without LB (coil tags): once for each time the tag is read.
+      else if (o.weight >= 100 && !/\d ?LBS?\b/.test(u)) all(u, /WEIGHT[^\dA-Z\n]{0,6}(\d{1,2},\d{3}|\d{3,5})(?![\d.]| ?\d)/, function (m) { if (tnum(m[1]) === +o.weight && seen.weight[+o.weight] === wb) add('weight', tnum(m[1])); });
       all(u, /(?:^|[^\d.,\/-])(\d{1,3}) ?P[CE][S5]\b/, function (m) { if (+m[1] > 0) add('qty', +m[1]); });
       if (o.qty && !seen.qty[+o.qty]) add('qty', +o.qty);
       all(u, /(?:^|[^0-9.])(304|409|439|441)(?=[^0-9]|$)/, function (m) { add('grade', m[1] + ' SS'); });
@@ -1177,6 +1200,7 @@ function tagFacts() {
       if (z.length === 3) { o.thk = z[0]; o.w = z[1]; o.l = z[2]; }
       o.qty = best ? best.q : near ? '' : twice('qty'); o.weight = best ? best.w : near ? '' : twice('weight');
       if (near && !best) o.thk = o.w = o.l = '';
+      if (o.heat && Object.keys(seen.heat).some(function (k) { return k !== o.heat && k.length === o.heat.length && seen.heat[k] * 3 >= seen.heat[o.heat]; })) o.heat = ''; // two readings that don't agree
       if (near && (seen.heat[o.heat] < 3 || /\dO|O\d|CO\d/.test(o.heat))) o.heat = ''; o.sure = !!best;
       return o;
     }
@@ -1185,6 +1209,8 @@ function tagFacts() {
 var scanNo = 0;
 function readTagPhoto(file) {
   var me = ++scanNo, form = S.form, last = '', mine = function () { return me === scanNo && S.form === form; }; // a late answer never lands on the next stack
+  form.tagRank = 0; form.barTag = ''; form.noBare = false;
+  var dirs = [], quarter = 0, dirOf = function (x) { var p = x.position; return Math.atan2(p.topRight.y - p.topLeft.y, p.topRight.x - p.topLeft.x) * 180 / Math.PI; };
   S.scanMsg = 'Reading the tag…'; S.guess = null; render();
   var barGot = [], txtGot = [], done = false, votes = {}, held = false, facts = tagFacts(), put = {};
   // Take what was typed off the screen once, before adding what was read. Doing it again before the screen is redrawn would wipe that.
@@ -1231,6 +1257,11 @@ function readTagPhoto(file) {
     // Fills in what is proven by now. True when there is nothing left to look for.
     var took = function (data) {
         var o = facts.proven(), fresh = {};
+        // On a coil tag a bare number is the coil no. or the heat no., the same on many coils: never the tag number.
+        if (o.coil && !S.form.noBare) {
+          pull(); S.form.noBare = true;
+          if (S.form.tagRank === 1) { if (S.form.tag === S.form.barTag) S.form.tag = ''; S.form.tagRank = 0; barGot = barGot.filter(function (g) { return !/^Tag /.test(g); }); }
+        }
         ['grade', 'heat', 'supplier', 'coil', 'thk', 'gauge', 'w', 'l', 'qty', 'weight'].forEach(function (k) { if (o[k] && !put[k]) { fresh[k] = o[k]; put[k] = 1; } });
         if (Object.keys(fresh).length) { pull(); txtGot = txtGot.concat(mergeTagText(fresh)); }
         if (!hasTag()) bigNumbers(data, votes);
@@ -1249,7 +1280,7 @@ function readTagPhoto(file) {
           if (!mine()) return;
           var w = ways[i++]; if (!w) { finish(); return; }
           var cut = evenLight(cutOut(big, deg, b, w[0]));
-          (i === 1 && !hasTag() ? readBars(cut).then(function (r) { if (mine() && r.length) useBars(r); }, function () {}) : Promise.resolve()).then(function () { return ocrRead(cut, w[1]); }).then(function (data) {
+          (i === 1 && !(hasTag() && S.form.tagRank > 1) ? readBars(cut).then(function (r) { if (mine() && r.length) useBars(r); }, function () {}) : Promise.resolve()).then(function () { return ocrRead(cut, w[1]); }).then(function (data) {
             if (!mine()) return;
             facts.read(data.text || '');
             var c = tagCells(data, cut.width); if (c) box = Object.assign(box || {}, c);
@@ -1266,35 +1297,42 @@ function readTagPhoto(file) {
           }, finish);
         };
         next();
-      });
+      }, quarter);
     };
     step();
+  };
+  var upright = function (clean, lean) { // stands the photo up, then reads the print
+    whichWay(clean, dirs, function (q) {
+      if (!mine()) return;
+      quarter = q; if (q) clean = turned(clean, q * 90);
+      if (lean != null) { var off = ((-lean + q * 90) % 180 + 270) % 180 - 90; lean = Math.abs(off) < 30 ? -off : 0; }
+      readPrint(clean, lean);
+    });
   };
   var sweep = function (clean, k) { // the same photo turned a little each time, until a barcode reads
     if (!mine()) return;
     var a = [0, -5, 5, -10, 10, -15, 15, -20, 20][k];
-    if (a == null) { show(); readPrint(clean, null); return; }
+    if (a == null) { show(); upright(clean, null); return; }
     readBars(turned(clean, a)).then(function (r) {
       if (!mine()) return;
       if (!r.length) { setTimeout(function () { sweep(clean, k + 1); }, 10); return; }
       useBars(r); show();
-      var p = r[0].position, off = Math.atan2(p.topRight.y - p.topLeft.y, p.topRight.x - p.topLeft.x) * 180 / Math.PI;
-      if (off > 90) off -= 180; if (off < -90) off += 180;
-      readPrint(clean, a - (Math.abs(off) < 30 ? off : 0));
-    }, function () { readPrint(clean, null); });
+      if (r.length > dirs.length) dirs = r.map(function (x) { return dirOf(x) - a; });
+      upright(clean, a - dirOf(r[0]));
+    }, function () { upright(clean, null); });
   };
   var start = function (bars) {
     photoCanvas(file, 2000, function (c) {
       if (!c || !mine()) { finish(); return; }
       if (Math.max(c.width, c.height) < 1900) c = turned(c, 0, 2000 / Math.max(c.width, c.height));
       var clean = evenLight(c);
-      if (bars) sweep(clean, 0); else readPrint(clean, null);
+      if (bars) sweep(clean, 0); else upright(clean, null);
     });
   };
   loadLib(function () {
     ZXingWASM.readBarcodes(file, { formats: ZX_FORMATS, maxNumberOfSymbols: 40, tryHarder: true }).then(function (res) {
       if (!mine()) return;
-      useBars(res); show(); start(true);
+      dirs = res.filter(function (x) { return x.position && String(x.text).trim(); }).map(dirOf); useBars(res); show(); start(true);
     }, function () { start(false); });
   }, function () { start(false); });
   shrinkPhoto(file, 1600, function (dataUrl) {
@@ -1320,14 +1358,18 @@ function parseProduct(s, got) {
 }
 function applyScan(text) {
   var f = S.form, got = [];
-  var setTag = function (v) { f.tag = String(v).trim().toUpperCase(); got.push('Tag ' + f.tag); };
+  var setTag = function (v, s) {
+    v = String(v).trim().toUpperCase(); var k = tagRank(v, s);
+    if (k < (f.tagRank || 0) && String(f.tag || '').trim() || k === 1 && f.noBare) return;
+    f.tag = f.barTag = v; f.tagRank = k; got.push('Tag ' + v + (k === 1 ? ' (check it)' : ''));
+  };
   String(text).replace(/^\[\)>/, '').split(/[\x1d\x1e\x04\r\n|]+/).forEach(function (raw) {
     var p = raw.trim(), m;
     if (!p || /^0\d$/.test(p)) return;
     if ((m = p.match(/^1T\s*(.+)/i))) { f.heat = m[1].trim(); got.push('Heat ' + f.heat); }
     else if ((m = p.match(/^2Q\s*([\d.,]+)/i))) { f.weight = m[1].replace(/,/g, ''); f.weightManual = true; got.push(f.weight + ' lb'); }
     else if ((m = p.match(/^\d?Q\s*(\d+)(?:\.0+)?\s*(?:PCS?|EA)?$/i)) && !/^2Q/i.test(p) && !/^1Q/i.test(p)) { f.qty = m[1]; got.push(m[1] + ' pcs'); }
-    else if ((m = p.match(/^[34]?S\s*([A-Z0-9][A-Z0-9.\-]{3,})$/i))) setTag(m[1]);
+    else if ((m = p.match(/^[34]?S\s*([A-Z0-9][A-Z0-9.\-]{3,})$/i))) setTag(m[1], true);
     else if ((m = p.match(/^P\s*(.+)/i))) { if (!parseProduct(m[1], got)) got.push('Product ' + m[1]); }
     else if ((m = p.match(/^V\s*(.+)/i))) { f.supplier = m[1].trim(); got.push('Supplier ' + f.supplier); }
     else if (/^(1Q|\d?K)/i.test(p)) { /* length or order number: not needed */ }
@@ -1616,7 +1658,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-8';
+var VERSION = '2026-12-31-9';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
