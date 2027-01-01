@@ -1164,15 +1164,16 @@ function bigNumbers(data, votes) {
     var v = votes[t] || (votes[t] = { t: t, h: 0, n: 0 }); v.h = Math.max(v.h, h); v.n += w.confidence / 100;
   }); }); }); });
 }
-function bestGuesses(votes) {
-  var all = Object.keys(votes).map(function (k) { return votes[k]; }), top = Math.max.apply(null, all.map(function (v) { return v.h; }).concat(0));
+// Big print that is not the tag number: an item code of five digits (40785), and on Steel Sales anything but 2T… or 000… (218018 is the product).
+function bestGuesses(votes, supplier) {
+  var all = Object.keys(votes).filter(function (k) { return !/^\d{5}$/.test(k) && !/steel sales/i.test(supplier || ''); }).map(function (k) { return votes[k]; }), top = Math.max.apply(null, all.map(function (v) { return v.h; }).concat(0));
   all = all.filter(function (v) { return v.h >= top * 0.6; }).sort(function (a, b) { return b.n - a.n || b.h - a.h; });
   return all.filter(function (v) { return v.n >= 0.9 && v.n >= all[0].n * 0.7; }).slice(0, 3).map(function (v) { return v.t; });
 }
 // Numbers read from print are only believed when they are proven: pieces x size x thickness comes out at the weight on the tag,
 // or the same number was read at least twice (these tags print most things two or three times). A blank is better than a wrong number.
 function tagFacts() {
-  var seen = { size: {}, qty: {}, weight: {}, grade: {}, heat: {}, supplier: {}, gauge: {}, slit: {}, thk: {} }, coil = 0, near = false;
+  var seen = { size: {}, qty: {}, weight: {}, grade: {}, heat: {}, supplier: {}, gauge: {}, slit: {}, wide: {}, thk: {} }, coil = 0, near = false;
   var add = function (k, v, by) { if (v != null && v !== '') seen[k][v] = (seen[k][v] || 0) + (by || 1); };
   var all = function (u, re, f) { var m, r = new RegExp(re.source, 'g'); while ((m = r.exec(u))) { f(m); if (!m[0].length) r.lastIndex++; } };
   var okSize = function (t, w, l) { return t >= 0.012 && t <= 1.1 && w >= 3 && w <= 120 && l >= 12 && l <= 480; };
@@ -1202,7 +1203,9 @@ function tagFacts() {
       if (o.supplier) add('supplier', o.supplier, 2);
       // Slit coil: the width stands alone after the gauge. Quotes and spots get read as the point.
       all(u, /(?:^|\D)(\d{1,2}) ?GA ?X ?(\d{1,2})[." ]{1,2}(\d{2,3})(?!\d)(?! ?"* ?X)/, function (m) { if (+m[1] >= 7 && +m[1] <= 26 && +(m[2] + '.' + m[3]) >= 1) { coil++; add('gauge', +m[1]); add('slit', +(m[2] + '.' + m[3])); } });
-      all(u, /(?:^|[^\d])[0O]?[.,]? ?([0O]\d{3})[^\dA-Z\-]{1,4}(\d{1,2})[." ]{1,2}(\d{2,3})(?!\d)/, function (m) { var w = +(m[2] + '.' + m[3]); if (seen.slit[w]) add('slit', w); });
+      all(u, /(?:^|[^\d])[0O]?[.,]? ?([0O]\d{3})[^\dA-Z\-]{1,4}(\d{1,2})[." ]{1,2}(\d{2,3})(?!\d)/, function (m) { var w = +(m[2] + '.' + m[3]); add('wide', w); if (seen.slit[w]) add('slit', w); });
+      all(u, /\d{4,6} ?- ?(\d{1,2})[. ](\d{2})(?!\d)/, function (m) { add('wide', +(m[1] + '.' + m[2])); }); // CUSTOMER PART NO. 40785-3.80
+      all(u, /[0O]\d{3}[^\dA-Z\n\-]{1,5}(\d)(\d{2})(?![\d.])/, function (m) { add('wide', +(m[1] + '.' + m[2])); }); // .0590 "380, the point lost
       all(u, /(?:^|[^\dA-Z\-])[0O]?[.,]? ?([0O]\d{3})(?![\dA-Z\-])/, function (m) { add('thk', +('.' + m[1].replace(/O/g, '0'))); });
       all(u, /WEIGHT[^\d\n]*(?:CUSTOMER PART NO)?[^\d\n]*\n[^\n]{0,14}?(?:^|\D)(\d{1,3})\D{1,4}(\d{3,5})(?= ?\D? ?\d{4,6}-)/, function (m) { if (!seen.weight[+m[2]]) add('weight', +m[2]); });
     },
@@ -1210,6 +1213,7 @@ function tagFacts() {
       var o = { grade: twice('grade'), heat: twice('heat'), supplier: twice('supplier') }, d = DENSITY[o.grade] || 0.285, best = null;
       if (coil && !Object.keys(seen.size).length) {
         o.coil = true; o.weight = twice('weight'); o.qty = twice('qty'); o.w = twice('slit');
+        if (o.w && !seen.wide[o.w] && Object.keys(seen.wide).length) o.w = ''; // the other places on the tag say another width: glare can make 3.80 look like 3.30
         // The measured thickness is only believed when it fits the gauge on the same tag.
         var ga = twice('gauge'), want = ga && gaugeTable(o.grade)[ga], fit = want ? Object.keys(seen.thk).filter(function (t) { return Math.abs(t / want - 1) < 0.1; }).sort(function (a, b) { return seen.thk[b] - seen.thk[a]; }) : [];
         if (fit.length && seen.thk[fit[0]] >= 3 && !(fit[1] && seen.thk[fit[1]] === seen.thk[fit[0]])) o.thk = fit[0]; else if (ga) o.gauge = ga + ' ga';
@@ -1245,7 +1249,7 @@ function readTagPhoto(file) {
     if (!mine()) return;
     pull();
     var all = barGot.concat(txtGot).filter(function (g, i, a) { return a.indexOf(g) === i; }), more = done ? '' : ' (still reading…)';
-    S.guess = String(S.form.tag || '').trim() ? null : bestGuesses(votes);
+    S.guess = String(S.form.tag || '').trim() ? null : bestGuesses(votes, S.form.supplier || facts.proven().supplier);
     S.scanMsg = all.length ? 'From tag: ' + all.join(' · ') + more :
       (!done ? 'Reading the tag…' : S.guess && S.guess.length ? 'The barcode would not read.' : 'Could not read this tag. Get closer so the tag fills the photo, keep it upright and steady, or type it in.');
     if (done) {
@@ -1300,7 +1304,7 @@ function readTagPhoto(file) {
         ['grade', 'heat', 'supplier', 'coil', 'thk', 'gauge', 'w', 'l', 'qty', 'weight'].forEach(function (k) { if (o[k] && !put[k]) { fresh[k] = o[k]; put[k] = 1; } });
         if (Object.keys(fresh).length) { pull(); txtGot = txtGot.concat(mergeTagText(fresh)); }
         if (!hasTag()) bigNumbers(data, votes);
-        var g = bestGuesses(votes)[0];
+        var g = bestGuesses(votes, S.form.supplier || facts.proven().supplier)[0];
         if (o.sure && (hasTag() || (g && votes[g].n > 1.5))) return true;
         return false;
     };
@@ -1353,7 +1357,7 @@ function readTagPhoto(file) {
       if (!mine()) return;
       if (!r.length) { setTimeout(function () { sweep(clean, k + 1); }, 10); return; }
       useBars(r); show();
-      if (r.length > dirs.length) dirs = r.map(function (x) { return dirOf(x) - a; });
+      dirs = r.map(function (x) { return dirOf(x) - a; });
       upright(clean, a - dirOf(r[0]));
     }, function () { upright(clean, null); });
   };
@@ -1369,7 +1373,9 @@ function readTagPhoto(file) {
     ZXingWASM.readBarcodes(file, { formats: ZX_FORMATS, maxNumberOfSymbols: 40, tryHarder: true }).then(function (res) {
       if (!mine()) return;
       tr('barcodes: ' + res.map(function (x) { return x.text; }).join(' | '));
-      dirs = res.filter(function (x) { return x.position && String(x.text).trim(); }).map(dirOf); useBars(res); show(); start(true);
+      // Only the numbers are used from here, never which way the bars run: an iPhone stores the picture lying on its side with a note to turn it,
+      // and this reader does not follow the note while the canvas does. The direction is taken from the canvas, in sweep().
+      useBars(res); show(); start(true);
     }, function () { start(false); });
   }, function () { start(false); });
   shrinkPhoto(file, 1600, function (dataUrl) {
@@ -1399,6 +1405,7 @@ function applyScan(text) {
   var f = S.form, got = [];
   var setTag = function (v, s) {
     v = String(v).trim().toUpperCase(); var k = tagRank(v, s);
+    if (s && /^\d{5,7}-\d{2}[A-Z]$/.test(v)) return; // SERIAL NO on a Steel Sales coil (596564-01B): the mill's number, the same on every coil cut from it
     if (k < (f.tagRank || 0) && String(f.tag || '').trim() || k === 1 && f.noBare) return;
     f.tag = f.barTag = v; f.tagRank = k; got.push('Tag ' + v + (k === 1 ? ' (check it)' : ''));
   };
@@ -1722,7 +1729,7 @@ function quiet() { apiCall('refresh', [DATA.token]).then(function (x) {
   if ((S.tab === 'list' || S.tab === 'graph') && !S.noteId && !(document.activeElement && document.activeElement.tagName === 'INPUT') && !(S.u && (S.u.busy || num(S.u.v) > 0))) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, function () {}); }
 
 // ---------- the newest version, without closing the app ----------
-var VERSION = '2026-12-31-12';
+var VERSION = '2026-12-31-13';
 function idle() { keep(); var f = S.form; return !S.busy && !S.editing && !S.bol && !S.noteId && !(S.u && (S.u.busy || num(S.u.v) > 0)) && !S.gbusy && !S.pending && !Object.keys(S.gtyped || {}).length && !['qty', 'item', 'tag', 'weight', 'w', 'l', 'notes', 'size', 'dia'].some(function (k) { return String(f[k] || '').trim(); }); }
 var looked = Date.now();
 function newer() {
